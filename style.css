@@ -349,7 +349,7 @@ body.sintop #btop svg{transform:rotate(180deg)}
 .btn:not(:disabled):active,.grande:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px 0 var(--borde),inset 0 2px 3px #0003}
 .grande{background:linear-gradient(180deg,#5b6472,#4b5563 50%,#3b4350)!important}
 
-/* ---------- v3.7: aspecto como el modelo (día blanco, noche negro), sin puntos ---------- */
+/* ---------- v3.8: aspecto como el modelo (día blanco, noche negro), sin puntos ---------- */
 #lz,#diag{background-image:none!important}
 :root[data-tema=noche] #diag[data-tab=sim],:root[data-tema=noche] #diag{--fondo:#0b111a;--lienzo:#0b111a;--panel:#131b27;--barra:#101823;--boton:#1b2636;--activo:#2b3b52;--borde:#2c3a4f;--texto:#e6edf5;--suave:#9fb0c6;--fuerte:#2c3a4f;--azul:#4aa3f0;--rojo:#f87171;color-scheme:dark}
 :root[data-tema=noche] #side{--barra:#101823;--boton:#1b2636;--activo:#2b3b52;--borde:#2c3a4f;--texto:#e6edf5;--suave:#9fb0c6;background:#101823}
@@ -368,7 +368,7 @@ body.sintop #btop svg{transform:rotate(180deg)}
 #estbar b{padding:2px 10px;border-radius:6px;color:#fff;background:#16a34a}#estbar.mal b{background:#c62828}
 #diag[data-tab=sim] #estbar{display:flex}#diag[data-tab=sim] #lz{padding-bottom:30px}
 
-/* ---------- v3.7b: diseño igual al modelo ---------- */
+/* ---------- v3.8b: diseño igual al modelo ---------- */
 :root{--tb2:#2563eb;--okv:#16a34a}
 :root[data-tema=noche]{--tb2:#1e4f9c}
 #side{background:var(--barra)!important;color:var(--texto);padding:14px 12px;gap:10px;overflow-y:auto}
