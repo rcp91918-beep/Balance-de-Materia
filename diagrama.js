@@ -16,7 +16,7 @@ function ejemplo() {
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
 D = D || ejemplo();
 const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} };
-let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 };
+let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 }, pest = 'comp', fam = 'Todas', busca = '', ventana = null;
 
 /* ---------- cálculo ---------- */
 function gauss(M, n) {
@@ -168,32 +168,36 @@ function familia(e) {
 }
 function ponerComps(n) {
   D.corr.forEach(s => s.x = n.map(c => s.x[D.comps.indexOf(c)] ?? ''));
-  D.comps = n; R = null; guardar(); hojaComps();
+  D.comps = n; R = null; guardar(); vistaComps();
 }
-function hojaComps() {
-  const abiertas = [...document.querySelectorAll('#hoja details[open]')].map(x => x.dataset.g), y = $('.panel') ? $('.panel').scrollTop : 0;
-  const grupos = { 'Alimentos': ALIMENTOS };
-  DATOS.especies.forEach(e => (grupos[familia(e)] = grupos[familia(e)] || []).push(e.n));
-  const boton = c => `<button class="comp${D.comps.includes(c) ? ' on' : ''}" data-d="comp" data-o="${esc(c)}">${esc(c)}</button>`;
-  hoja(`<h2>Lista de compuestos</h2><h3>Seleccionados (toca para quitar)</h3><div>${D.comps.map(boton).join('') || '<small>Ninguno</small>'}</div>
-  <input id="buscar" placeholder="Buscar compuesto…">${Object.entries(grupos).map(([g, l]) => `<details data-g="${g}"${abiertas.includes(g) ? ' open' : ''}><summary>${g} (${l.length})</summary>${[...l].sort((a, b) => a.localeCompare(b)).map(boton).join('')}</details>`).join('')}
-  <h3>Unidad de flujo</h3>${['g/h', 'kg/h'].map(u => `<button class="comp${D.unidad === u ? ' on' : ''}" data-d="uni" data-o="${u}">${u}</button>`).join('')}<button class="grande" data-d="cerrar">Listo</button>`);
-  $('.panel').scrollTop = y;
-  $('#hoja').oninput = e => {
-    const q = e.target.value.toLowerCase();
-    document.querySelectorAll('#hoja details').forEach(g => {
-      let n = 0; g.querySelectorAll('.comp').forEach(b => { b.hidden = !b.textContent.toLowerCase().includes(q); if (!b.hidden) n++; });
-      g.open = !!q && n > 0;
-    });
-  };
+const todos = () => [...ALIMENTOS.map(n => ({ n, f: '—', g: 'Alimentos' })), ...DATOS.especies.map(e => ({ n: e.n, f: e.f, g: familia(e) }))].sort((a, b) => a.n.localeCompare(b.n));
+function filas() {
+  const l = todos().filter(c => !D.comps.includes(c.n) && (fam === 'Todas' || c.g === fam) && (c.n + ' ' + c.f).toLowerCase().includes(busca.toLowerCase()));
+  $('#disp').innerHTML = l.map(c => `<tr><td><button class="btn" data-d="add" data-o="${esc(c.n)}">+ Agregar</button></td><td>${esc(c.n)}</td><td>${esc(c.f)}</td><td>${c.g}</td></tr>`).join('') || '<tr><td colspan="4">Sin resultados</td></tr>';
+}
+function vistaComps() {
+  const l = todos(), grupos = ['Todas', ...new Set(l.map(c => c.g))];
+  $('#compv').innerHTML = `<div class="card"><h3>Mi lista de componentes (${D.comps.length})</h3><div class="scroll"><table><tr><th>Componente</th><th>Grupo</th><th></th></tr>
+  ${D.comps.map(n => `<tr><td>${esc(n)}</td><td>${(l.find(c => c.n === n) || {}).g || '—'}</td><td><button class="x" data-d="quitar" data-o="${esc(n)}">×</button></td></tr>`).join('') || '<tr><td colspan="3">Agrega componentes desde la base de datos.</td></tr>'}</table></div>
+  <label class="campo">Unidad de flujo<select id="uni">${['g/h', 'kg/h'].map(u => `<option${D.unidad === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label>
+  <button class="grande" data-d="tab" data-o="sim"${D.comps.length ? '' : ' disabled'}>Ir a simulación</button></div>
+  <div class="card"><h3>Base de datos</h3><label class="campo">Familia<select id="fam">${grupos.map(g => `<option${g === fam ? ' selected' : ''}>${g}</option>`).join('')}</select></label>
+  <label class="campo">Buscar<input id="buscar" value="${esc(busca)}" placeholder="Nombre o fórmula"></label><div class="scroll"><table><tbody id="disp"></tbody></table></div></div>`;
+  filas();
+}
+function pestana(p) {
+  pest = p === 'sim' && !D.comps.length ? 'comp' : p;
+  $('#diag').dataset.tab = pest;
+  document.querySelectorAll('#diag .tab').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
+  if (pest === 'comp') { vistaComps(); aviso('1. Elige los componentes · v5'); } else pintar();
 }
 
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><h1>Diagrama</h1><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill" data-d="resolver">Resolver</button></div></header>
-<svg id="lz"></svg><footer><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Corriente</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
-<div class="acciones"><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="comps">Compuestos</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="hoja" hidden></div></section>`);
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><button class="tab" data-d="tab" data-o="comp">Componentes</button><button class="tab" data-d="tab" data-o="sim">Simulación</button><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Resolver</button></div></header>
+<div id="compv"></div><svg id="lz"></svg><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Corriente</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
+<div class="acciones"><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="hoja" hidden></div></section>`);
 document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');
-$('#navDiag').onclick = () => { $('#diag').hidden = false; pintar(); };
+$('#navDiag').onclick = () => { $('#diag').hidden = false; pestana('comp'); };
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function nuevaCorriente(de, a, px, py) { let k = 1; while (D.corr.some(s => s.n === String(k))) k++; D.corr.push({ n: String(k), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '25', x: D.comps.map(() => ''), vap: false }); }
 /* bloque bajo el punto (coordenadas guardadas) */
@@ -232,7 +236,8 @@ addEventListener('pointerup', e => {
   if (a.tipo) {
     const r = $('#lz').getBoundingClientRect(), movio = Math.hypot(e.clientX - a.x, e.clientY - a.y) > 10;
     const dentro = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
-    if (movio && !dentro) return;
+    const v = $('#diag footer').getBoundingClientRect();
+    if (movio && (!dentro || e.clientX > v.left && e.clientX < v.right && e.clientY > v.top && e.clientY < v.bottom)) return;
     const n = D.bloques.length, [x, y] = (movio ? punto(e) : [195, 100 + 120 * n]).map(Math.round);
     if (a.tipo === 'flu') {
       nuevaCorriente(0, 0, x, y); const s = D.corr[D.corr.length - 1]; conectar(s, x, y);
@@ -261,10 +266,29 @@ $('#diag').addEventListener('click', e => {
   if (d === 'mas') { const n = D.corr.filter(s => s.a === b.id || s.de === b.id).length; nuevaCorriente(v === 'ent' ? 0 : b.id, v === 'ent' ? b.id : 0, b.x + (n % 2 ? 130 : -130), b.y + (v === 'ent' ? -70 : 70)); guardar(); hojaCorriente(D.corr[D.corr.length - 1]); }
   if (d === 'ej' && confirm('¿Reemplazar tu diagrama por el ejemplo?')) { D = ejemplo(); cambio(); }
   if (d === 'nuevo' && confirm('¿Borrar todo el diagrama?')) { D = { unidad: D.unidad, comps: D.comps, id: 1, bloques: [], corr: [] }; cambio(); }
-  if (d === 'comps') hojaComps();
-  if (d === 'comp') ponerComps(D.comps.includes(v) ? D.comps.filter(c => c !== v) : [...D.comps, v]);
-  if (d === 'uni') { D.unidad = v; guardar(); hojaComps(); }
+  if (d === 'tab') pestana(v);
+  if (d === 'add') ponerComps([...D.comps, v]);
+  if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
 });
-addEventListener('resize', () => { if (!$('#diag').hidden) lienzo(); });
+/* los desplegables no deben llegar a app.js */
+$('#diag').addEventListener('change', e => {
+  e.stopPropagation();
+  if (e.target.id === 'fam') { fam = e.target.value; filas(); }
+  if (e.target.id === 'uni') { D.unidad = e.target.value; R = null; guardar(); }
+});
+$('#diag').addEventListener('input', e => { if (e.target.id === 'buscar') { busca = e.target.value; filas(); } });
+/* la paleta se mueve desde su barra de título */
+$('#diag').addEventListener('pointerdown', e => {
+  if (!e.target.closest('.asa') || innerWidth < 700) return;
+  e.preventDefault(); const f = $('#diag footer'); ventana = { f, x: e.clientX - f.offsetLeft, y: e.clientY - f.offsetTop };
+});
+addEventListener('pointermove', e => {
+  if (!ventana) return;
+  ventana.f.style.right = 'auto';
+  ventana.f.style.left = Math.max(0, Math.min(innerWidth - 90, e.clientX - ventana.x)) + 'px';
+  ventana.f.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - ventana.y)) + 'px';
+});
+addEventListener('pointerup', () => ventana = null);
+addEventListener('resize', () => { if (!$('#diag').hidden && pest === 'sim') lienzo(); });
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
 })();

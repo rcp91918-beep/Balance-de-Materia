@@ -49,9 +49,16 @@ small{color:#6b7a87}
 .cerrar{float:right;font-size:26px}.campo{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.campo input{width:55%}
 .tipos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.tipos button,.item{background:#fff;border:1px solid #cfd8de;border-radius:10px;padding:9px;font:inherit;color:inherit}.tipos .on{background:#e3f1f9;border-color:#0f6a8f}
 .item{display:flex;justify-content:space-between;width:100%;margin-bottom:8px}
-@media (min-width:700px) and (orientation:landscape){#diag{grid-template:auto minmax(0,1fr)/120px minmax(0,1fr)}#diag header{grid-column:1/-1}#diag footer{grid-area:2/1;overflow:auto}#lz{grid-area:2/2}.paleta,.acciones{flex-direction:column}.paleta button,.acciones .btn{flex:none}}
 #diag{user-select:none;-webkit-user-select:none}#lz g{cursor:grab}
 .lineas{margin-bottom:6px}
-@media (min-width:700px) and (orientation:landscape){#diag{grid-template:auto minmax(0,1fr)/168px minmax(0,1fr)}#diag footer{overflow-x:hidden}.paleta{display:grid;grid-template-columns:1fr 1fr}.acciones .btn{font-size:13px;padding:6px}}
 .comp{font:inherit;font-size:13px;border:1px solid #cfd8de;background:#fff;color:inherit;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0}.comp.on{background:#0f6a8f;border-color:#0f6a8f;color:#fff}
 #buscar{width:100%;margin:6px 0 10px}summary{font-weight:700;padding:8px 0;cursor:pointer}#hoja h2{margin-top:0}
+.tab{border:0;background:none;color:#fff;opacity:.7;font:700 17px system-ui,sans-serif;padding:4px 10px 4px 0}.tab.on{opacity:1;border-bottom:3px solid #fff}
+#diag header button.tab{font-size:17px}
+#compv{grid-area:2/1/4/2;overflow:auto;padding:12px;display:none;gap:12px;align-content:start}
+#diag[data-tab=comp] #compv{display:grid}#diag[data-tab=comp] :is(#lz,footer,.res){display:none}
+#compv td{text-align:left}#compv .scroll{max-height:45vh;margin-bottom:10px}
+.asa{display:none;font-weight:700;font-size:13px;background:#0f6a8f;color:#fff;padding:6px 10px;cursor:move;touch-action:none;border-radius:8px;margin-bottom:8px}
+@media (min-width:700px){#compv{grid-template-columns:1fr 1.4fr}#diag{grid-template-rows:auto minmax(0,1fr)}#lz{grid-area:2/1}
+#diag footer{position:absolute;top:96px;right:16px;width:180px;max-height:calc(100% - 110px);overflow:hidden auto;border:1px solid #8a99a5;border-radius:10px;box-shadow:0 6px 20px #0004}
+.asa{display:block}.paleta{display:grid;grid-template-columns:1fr 1fr}.lineas{grid-template-columns:1fr}.acciones .btn{font-size:13px;padding:6px}#compv{grid-area:2/1}}
