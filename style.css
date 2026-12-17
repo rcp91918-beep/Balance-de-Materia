@@ -101,3 +101,9 @@ small{color:#6b7a87}
 .sub[hidden]{display:none!important}
 .zoom{top:150px}
 @media (min-width:700px){#diag footer{top:150px;max-height:calc(100% - 164px)}}
+
+/* ---------- v12: pantalla inicial solo con el menú; subbotones al pulsar Propiedades ---------- */
+.mnu{align-items:flex-start}
+.sub{display:none;flex-direction:column;gap:6px;margin-left:18px}
+.sub.abierto{display:flex}
+#diag[data-tab=menu] :is(#lz,footer,.res,.zoom,#msgs,#compv){display:none}

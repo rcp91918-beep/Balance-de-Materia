@@ -365,21 +365,25 @@ function reacAccion(d, v) {
   }
   vistaReac();
 }
+let abierto = false;
+const menu = () => { $('#sub').classList.toggle('abierto', abierto); $('#bprop').textContent = abierto ? 'Propiedades ▴' : 'Propiedades ▾'; };
 function pestana(p) {
   pest = p === 'sim' && !D.comps.length ? 'comp' : p;
   $('#diag').dataset.tab = pest;
+  abierto = pest === 'comp' || pest === 'reac'; menu();
   document.querySelectorAll('#diag [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
-  $('[data-d=mprop]').classList.toggle('on', pest !== 'sim');
-  if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Propiedades · Lista de componentes · v10' : 'Propiedades · Reacciones · v10'); } else pintar();
+  $('#bprop').classList.toggle('on', abierto);
+  if (pest === 'menu') aviso('Elige Propiedades o Simulación · v12');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Propiedades · Añadir componentes · v12' : 'Propiedades · Añadir reacciones · v12'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><div class="mnu"><div class="m1"><button class="pill" data-d="mprop">Propiedades ▾</button><span class="sub" id="sub" hidden><button class="btn" data-d="tab" data-o="comp">Añadir componentes</button><button class="btn" data-d="tab" data-o="reac">Añadir reacciones</button></span></div><button class="pill" data-d="tab" data-o="sim">Simulación</button></div><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><div class="mnu"><button class="pill" id="bprop" data-d="mprop">Propiedades ▾</button><div class="sub" id="sub"><button class="btn" data-d="tab" data-o="comp">Añadir componentes</button><button class="btn" data-d="tab" data-o="reac">Añadir reacciones</button></div><button class="pill" data-d="tab" data-o="sim">Simulación</button></div><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
 <div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
 document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');
 /* la ventana Balance ya no se usa: se oculta del menú inferior (sin quitarla, para no mover los índices de app.js) */
 document.querySelectorAll('nav button').forEach(b => { if (b.id !== 'navDiag' && /balance/i.test(b.textContent)) b.hidden = true; });
-$('#navDiag').onclick = () => { $('#diag').hidden = false; pestana('comp'); };
+$('#navDiag').onclick = () => { $('#diag').hidden = false; pestana('menu'); };
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; e.px = b.x + 120; e.py = b.y; return true; }
 function nuevaCorriente(de, a, px, py) { let k = 1; while (D.corr.some(s => s.n === String(k))) k++; D.corr.push({ n: String(k), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '', x: D.comps.map(() => ''), vap: false }); }
@@ -456,7 +460,7 @@ addEventListener('pointerup', e => {
   if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : a.e ? hojaEnergia(a.o) : hojaCorriente(a.o));
 });
 $('#diag').addEventListener('click', e => {
-  const t = e.target.closest('[data-d]'); if (!e.target.closest('.mnu')) $('#sub').hidden = true; if (!t) return;
+  const t = e.target.closest('[data-d]'); if (!t) return;
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
@@ -476,8 +480,8 @@ $('#diag').addEventListener('click', e => {
   if (d === 'zmas' || d === 'zmenos') { const r = $('#lz').getBoundingClientRect(); zoom(r.left + r.width / 2, r.top + r.height / 2, d === 'zmas' ? .8 : 1.25); }
   if (d === 'zfit') { vista = null; lienzo(); }
   if (['rterm', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
-  if (d === 'mprop') $('#sub').hidden = !$('#sub').hidden;
-  if (d === 'tab') { $('#sub').hidden = true; pestana(v); }
+  if (d === 'mprop') { abierto = !abierto; menu(); }
+  if (d === 'tab') pestana(v);
   if (d === 'add') ponerComps([...D.comps, v]);
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
 });
