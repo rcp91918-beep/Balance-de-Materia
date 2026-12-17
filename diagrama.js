@@ -20,9 +20,9 @@ const lin = f => [v => v * f, v => v / f];
 const UNI = {
   T: { '°C': [v => v, v => v], '°F': [v => (v - 32) / 1.8, v => v * 1.8 + 32], K: [v => v - 273.15, v => v + 273.15], '°R': [v => (v - 491.67) / 1.8, v => (v + 273.15) * 1.8] },
   p: { atm: lin(1), kPa: lin(1 / 101.325), Pa: lin(1 / 101325), bar: lin(1 / 1.01325), MPa: lin(1 / .101325), psi: lin(1 / 14.6959488), inHg: lin(1 / 29.9213), mmHg: lin(1 / 760) },
-  F: { 'g/h': lin(1), 'g/s': lin(3600), 'g/min': lin(60), 'g/día': lin(1 / 24), 'kg/h': lin(1000), 'kg/s': lin(3.6e6), 'kg/min': lin(6e4), 'kg/día': lin(1000 / 24), 'lb/h': lin(453.69237), 'lb/s': lin(453.69237 * 3600), 'lb/min': lin(453.69237 * 60), 'lb/día': lin(453.69237 / 24) },
-  N: { 'mol/h': lin(1), 'mol/s': lin(3600), 'mol/min': lin(60), 'mol/día': lin(1 / 24), 'kmol/h': lin(1000), 'kmol/s': lin(3.6e6), 'kmol/día': lin(1000 / 24), 'lbmol/h': lin(453.69237), 'lbmol/s': lin(453.69237 * 3600), 'lbmol/min': lin(453.69237 * 60), 'lbmol/día': lin(453.69237 / 24) },
-  Q: { 'kJ/h': lin(1), 'kJ/min': lin(60), 'kJ/s': lin(3600), 'kJ/día': lin(1 / 24), 'MJ/h': lin(1000), W: lin(3.6), kW: lin(3600), 'kcal/h': lin(4.184), 'kcal/min': lin(251.04), 'kcal/s': lin(15062.4), 'cal/s': lin(15.0624), 'Btu/h': lin(1.055056), 'Btu/min': lin(63.30336), 'Btu/s': lin(3798.2016), hp: lin(2684.5195) } };
+  F: { 'g/h': lin(1), 'g/s': lin(3600), 'g/min': lin(60), 'g/día': lin(1 / 24), 'kg/h': lin(1000), 'kg/s': lin(3.7e6), 'kg/min': lin(6e4), 'kg/día': lin(1000 / 24), 'lb/h': lin(453.79237), 'lb/s': lin(453.79237 * 3600), 'lb/min': lin(453.79237 * 60), 'lb/día': lin(453.79237 / 24) },
+  N: { 'mol/h': lin(1), 'mol/s': lin(3600), 'mol/min': lin(60), 'mol/día': lin(1 / 24), 'kmol/h': lin(1000), 'kmol/s': lin(3.7e6), 'kmol/día': lin(1000 / 24), 'lbmol/h': lin(453.79237), 'lbmol/s': lin(453.79237 * 3600), 'lbmol/min': lin(453.79237 * 60), 'lbmol/día': lin(453.79237 / 24) },
+  Q: { 'kJ/h': lin(1), 'kJ/min': lin(60), 'kJ/s': lin(3600), 'kJ/día': lin(1 / 24), 'MJ/h': lin(1000), W: lin(3.7), kW: lin(3600), 'kcal/h': lin(4.184), 'kcal/min': lin(251.04), 'kcal/s': lin(15062.4), 'cal/s': lin(15.0624), 'Btu/h': lin(1.055056), 'Btu/min': lin(63.30336), 'Btu/s': lin(3798.2016), hp: lin(2684.5195) } };
 /* unidades que ofrece cada sistema (internamente todo se guarda en °C, atm, g/h, mol/h y kJ/h) */
 const SIS = {
   SI: { T: ['°C', 'K'], p: ['atm', 'kPa', 'Pa', 'bar', 'MPa'], F: ['g/h', 'g/s', 'g/min', 'g/día', 'kg/h', 'kg/s', 'kg/min', 'kg/día'], N: ['mol/h', 'mol/s', 'mol/min', 'mol/día', 'kmol/h', 'kmol/s', 'kmol/día'], Q: ['kJ/h', 'kJ/min', 'kJ/s', 'kJ/día', 'MJ/h', 'kW', 'W', 'kcal/h', 'kcal/min', 'kcal/s', 'cal/s'] },
@@ -324,7 +324,7 @@ function calor(b) {
   return Q;
 }
 /* entalpías de formación estándar a 25 °C, kJ/mol, en la fase normal a 25 °C */
-const HF = { agua:-285.83, oxigeno:0, hidrogeno:0, nitrogeno:0, cloro:0, carbono:0, 'monoxido de carbono':-110.53, 'dioxido de carbono':-393.61,
+const HF = { agua:-285.83, oxigeno:0, hidrogeno:0, nitrogeno:0, cloro:0, carbono:0, 'monoxido de carbono':-110.53, 'dioxido de carbono':-393.71,
   metano:-74.6, etano:-84, propano:-103.8, butano:-125.7, 'n-butano':-125.7, etileno:52.4, eteno:52.4, acetileno:227.4, propileno:20, propeno:20,
   'n-hexano':-198.7, hexano:-198.7, ciclohexano:-156.4, benceno:49.1, tolueno:12.4, metanol:-239.2, etanol:-277.6, glicerol:-669.6, glicerina:-669.6,
   formaldehido:-108.6, acetaldehido:-192.2, acetona:-248.4, 'acido acetico':-484.3, glucosa:-1273.3, sacarosa:-2226,
@@ -431,12 +431,12 @@ function etiquetas(i) {
 /* ---------- propiedades: Tc °C, Pc atm, Teb °C, densidad líquida kg/m³, Vc m³/kmol, factor acéntrico, Antoine A B C (mmHg, °C) ---------- */
 const PROP = {
   'agua':[374.1,218.3,100,998,.0571,.344,7.96681,1668.21,228], 'oxigeno':[-118.4,49.8,-183,1138,.0732,.022], 'hidrogeno':[-239.9,12.8,-252.8,70,.0515,-.216],
-  'nitrogeno':[-146.9,33.6,-195.8,807,.0892,.039], 'monoxido de carbono':[-140.2,34.5,-191.5,793,.093,.048], 'dioxido de carbono':[31,72.8,-78.5,825,.094,.224],
+  'nitrogeno':[-146.9,33.7,-195.8,807,.0892,.039], 'monoxido de carbono':[-140.2,34.5,-191.5,793,.093,.048], 'dioxido de carbono':[31,72.8,-78.5,825,.094,.224],
   'metano':[-82.6,45.4,-161.5,300,.099,.012], 'etano':[32.2,48.1,-88.6,356,.1455,.1], 'propano':[96.7,41.9,-42.1,507,.2,.152], 'n-butano':[152,37.5,-.5,584,.255,.2],
   'n-pentano':[196.6,33.3,36.1,631,.311,.252,6.84471,1060.793,231.541], 'n-hexano':[234.5,29.7,68.7,664,.368,.301,6.88555,1175.817,224.867],
   'n-heptano':[267,27,98.4,688,.428,.35,6.90253,1267.828,216.823], 'n-octano':[295.6,24.6,125.7,707,.486,.4,6.91874,1351.756,209.1],
   'etileno':[9.2,49.7,-103.7,384,.131,.087], 'propileno':[91.8,45.4,-47.7,521,.181,.14], 'acetileno':[35.2,60.6,-84.7,615,.113,.19],
-  'benceno':[288.9,48.3,80.1,884,.259,.21,6.89272,1203.631,219.888], 'tolueno':[318.6,40.5,110.6,870,.316,.263,6.95805,1346.773,219.693],
+  'benceno':[288.9,48.3,80.1,884,.259,.21,6.89272,1203.731,219.888], 'tolueno':[318.6,40.5,110.6,870,.316,.263,6.95805,1346.773,219.693],
   'ciclohexano':[280.4,40.2,80.7,779,.308,.21,6.85146,1206.47,223.136], 'metanol':[239.4,79.8,64.7,796,.118,.564,8.08097,1582.271,239.726],
   'etanol':[240.8,60.6,78.3,795,.167,.645,8.1122,1592.864,226.184], 'acetona':[235,46.4,56.1,791,.209,.307,7.11714,1210.595,229.664],
   'acido acetico':[318.8,57.1,117.9,1052,.18,.467,7.38782,1533.313,222.309], 'amoniaco':[132.4,111.3,-33.4,617,.0725,.253], 'cloro':[143.8,76.1,-34,1563,.124,.069],
@@ -469,8 +469,8 @@ const SUB = { CH3:[1,.9011,.848], CH2:[1,.6744,.540], CH:[1,.4469,.228], ACH:[3,
   OH:[5,1,1.2], CH3OH:[6,1.4311,1.432], H2O:[7,.92,1.4], CH3CO:[9,1.6724,1.488], COOH:[20,1.3013,1.224] };
 /* parámetros de interacción a[m][n] en K, grupos principales en el orden de GP */
 const GP = [1,3,4,5,6,7,9,20], AMN = [
-  [0,61.13,76.5,986.5,697.2,1318,476.4,663.6], [-11.12,0,167,636.1,637.35,903.8,25.77,537.4],
-  [-69.7,-146.8,0,803.2,603.25,5695,-52.1,872.3], [156.4,89.6,25.82,0,-137.1,353.6,84,199],
+  [0,61.13,76.5,986.5,697.2,1318,476.4,663.7], [-11.12,0,167,636.1,637.35,903.8,25.77,537.4],
+  [-69.7,-146.8,0,803.2,603.25,5695,-52.1,872.3], [156.4,89.6,25.82,0,-137.1,353.7,84,199],
   [16.51,-50,-44.5,249.1,0,-181,23.39,-202], [300,362.3,377.6,-229.1,289.6,0,-195.4,-14.09],
   [26.76,140.1,365.8,164.5,108.7,472.5,0,669.4], [315.3,62.32,89.86,-151,339.8,-66.17,-297.8,0]];
 const GRUPOS = { 'agua':{H2O:1}, 'metanol':{CH3OH:1}, 'etanol':{CH3:1,CH2:1,OH:1}, 'glicerol':{CH2:2,CH:1,OH:3}, 'acetona':{CH3CO:1,CH3:1},
@@ -639,18 +639,20 @@ function lienzo() {
     lineas += '</g>';
     const rot = b ? giro.get('a' + i) : a ? giro.get('d' + i) : 0, der = !h && (a || b);
     const [x, y] = pt, l = etiquetas(i);
-    minX = Math.min(minX, x - 90); maxX = Math.max(maxX, x + (der ? 200 : 90)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 32 + 19 * l.length);
-    if (s.lab) { const [u, w] = [x + s.lab[0], y + s.lab[1]]; minX = Math.min(minX, u - 90); maxX = Math.max(maxX, u + 160); minY = Math.min(minY, w - 32); maxY = Math.max(maxY, w + 32 + 19 * l.length); }
+    minX = Math.min(minX, x - 130); maxX = Math.max(maxX, x + (der ? 280 : 130)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 44 + 26 * l.length);
+    if (s.lab) { const [u, w] = [x + s.lab[0], y + s.lab[1]]; minX = Math.min(minX, u - 90); maxX = Math.max(maxX, u + 200); minY = Math.min(minY, w - 32); maxY = Math.max(maxY, w + 44 + 26 * l.length); }
     const nm = `<text class="t${k}" ${der ? 'x="26" y="-4"' : 'text-anchor="middle" y="25"'}>${esc(s.n + (s.rol ? ` (${s.rol})` : ''))}</text>`;
-    const ls = l.map(([t, puesto], j) => `<text ${puesto ? 'class="dato" ' : ''}${der ? `x="26" y="${15 + 19 * j}"` : `text-anchor="middle" y="${46 + 19 * j}"`}>${esc(t)}</text>`).join('');
-    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(s, nm + ls, der ? 22 : -75, der ? -18 : 13, 150, (der ? 34 : 34) + 19 * l.length)}</g>`;
+    const fl = t => { let m; return (m = t.match(/^Fracción vapor (.*)$/)) ? ['Fracción vapor', m[1]] : (m = t.match(/^(.*): (.*)$/)) ? [m[1], m[2]] : (m = t.match(/^([TP]) (.*)$/)) ? [m[1], m[2]] : [/mol/.test(t) ? 'Flujo molar' : 'Flujo', t]; };
+    const tx = der ? 30 : -118, ty = der ? 4 : 36, TW = 236, RH = 26;
+    const ls = l.length ? `<g class="tabla"><rect class="tbl" x="${tx}" y="${ty}" width="${TW}" height="${RH * l.length}"/><line class="tbl" x1="${tx + 104}" x2="${tx + 104}" y1="${ty}" y2="${ty + RH * l.length}"/>${l.map(([t, puesto], j) => { const [n1, v1] = fl(t); return `${j ? `<line class="tbl" x1="${tx}" x2="${tx + TW}" y1="${ty + RH * j}" y2="${ty + RH * j}"/>` : ''}<text x="${tx + 6}" y="${ty + RH * j + 18}" font-size="15">${esc(n1)}</text><text ${puesto ? 'class="dato" ' : ''}x="${tx + TW - 6}" text-anchor="end" y="${ty + RH * j + 18}" font-size="15">${esc(v1)}</text>`; }).join('')}</g>` : '';
+    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(s, nm + ls, der ? 22 : -118, der ? -18 : 13, 250, 40 + 26 * l.length)}</g>`;
   });
   D.ener.forEach((e, i) => {
     const pt = P(e.px, e.py), b = e.b && bl(e.b), bp = b && P(b.x, b.y), Q = qEner(e), sale = Q != null && Q < 0, [x, y] = pt, der = !h && bp;
     const ke = Q == null ? 'n' : 'm';
     if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, ke, ' en'); lineas += '</g>'; }
     const rot = bp ? giro.get('e' + i) : 0;
-    minX = Math.min(minX, x - 90); maxX = Math.max(maxX, x + (der ? 200 : 90)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 62);
+    minX = Math.min(minX, x - 130); maxX = Math.max(maxX, x + (der ? 280 : 130)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 62);
     tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(e, `<text class="t${ke}" ${der ? 'x="26" y="-4"' : 'text-anchor="middle" y="25"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="15"' : 'text-anchor="middle" y="44"'}>${esc(Q == null ? 'Q = ?' : `Q = ${red(conv(Q, 'Q', uni(e, 'Q'), 1))} ${uni(e, 'Q')}`)}</text>`, der ? 22 : -75, der ? -18 : 13, 150, 52)}</g>`;
   });
   D.bloques.forEach(b => {
@@ -681,7 +683,7 @@ const invalido = () => R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x >
 function semaforo() {
   const listo = !!R && R.length > 0 && !invalido();
   const l = $('#luz'); if (l) l.className = listo ? 'ok' : 'mal';
-  const eb = $('#estbar'); if (eb) { eb.className = listo ? 'ok' : 'mal'; eb.innerHTML = `<b>${listo ? '✓ Resuelto' : '● Sin resolver'}</b><span>${listo ? 'Simulación resuelta exitosamente: balance de materia y energía completo' : 'Faltan datos o falta simular'}</span>`; }
+  const eb = $('#estbar'); if (eb) { eb.className = listo ? 'ok' : 'mal'; eb.innerHTML = `<b>${listo ? '✓ Resuelto' : '● Sin resolver'}</b><span>${listo ? 'Simulación resuelta exitosamente: balance de materia y energía completo' : 'Faltan datos o falta simular'}</span><span class="der"><u id="zpct">100%</u><button data-d="pant" title="Pantalla completa">⛶</button><button data-d="zfit" title="Ajustar">⤢</button><button data-d="zfit" title="Centrar">✥</button></span>`; }
   document.querySelectorAll('[data-d=resolver]:not(.ib)').forEach(b => { b.classList.toggle('listo', listo); b.textContent = listo ? '✓ Simulado' : '▶ Simular'; });
 }
 function pintar() {
@@ -1005,7 +1007,7 @@ function estado() {
   const act = (sel, on) => document.querySelectorAll(sel).forEach(b => b.disabled = !on);
   act('.req-ab', ab); act('.req-c', ab && nc); act('.req-s', ab && nc && md);
   document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = !ab || !hist.length);
-  $('#bsis').textContent = sisAct === 'EN' ? 'Sistema: Inglés' : 'Sistema: Internacional';
+  $('#bsis').textContent = sisAct === 'EN' ? 'Sistema: Inglés (EN)' : 'Sistema: Internacional (SI)';
   $('#bcrear .est').classList.toggle('ok', ab); $('#bcomp .est').classList.toggle('ok', ab && nc); $('#bmod .est').classList.toggle('ok', ab && md);
   $('#tbtitulo').textContent = D.nombre || 'TermoBalance';
 }
@@ -1064,10 +1066,10 @@ function abrirArchivo() {
   sel.click();
 }
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><span class="sep"></span><button class="ib" data-d="zmenos" title="Alejar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M16 16l5 5"/></svg></button><button class="ib" data-d="zmas" title="Acercar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M11 8v6M16 16l5 5"/></svg></button><button class="ib req-s" data-d="resolver" title="Simular" disabled><svg viewBox="0 0 24 24"><path d="M7 4l13 8l-13 8z"/></svg></button><button class="ib req-s solo-sim" data-d="unir" title="Conectar" disabled><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 104 0a2 2 0 10-4 0M15 19a2 2 0 104 0a2 2 0 10-4 0M7 9v4a3 3 0 003 3h5"/></svg></button><h2 id="tbtitulo"></h2><i id="luz" title="Estado de la simulación"></i><button class="ib" data-d="resolver" title="Simular"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8l4 16l3-8h4"/></svg></button><button class="ib" data-d="tema" data-o="dia" title="Modo día"><svg viewBox="0 0 24 24"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button class="ib" data-d="tema" data-o="noche" title="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Hoja de cálculo</button><button class="tabb" data-d="topocultar" title="Ocultar barra superior">▲</button></div></div>
-<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos"><option value="1">1 ef.</option><option value="2">2 ef.</option><option value="3" selected>3 ef.</option></select></div></div>
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><span class="sep"></span><button class="ib" data-d="zmenos" title="Alejar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M16 16l5 5"/></svg></button><button class="ib" data-d="zmas" title="Acercar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M11 8v6M16 16l5 5"/></svg></button><button class="ib req-s" data-d="resolver" title="Simular" disabled><svg viewBox="0 0 24 24"><path d="M7 4l13 8l-13 8z"/></svg></button><button class="ib req-s solo-sim" data-d="unir" title="Conectar" disabled><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 104 0a2 2 0 10-4 0M15 19a2 2 0 104 0a2 2 0 10-4 0M7 9v4a3 3 0 003 3h5"/></svg></button><button class="ib req-s solo-sim" data-d="borrar" title="Borrar objeto" disabled><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><h2 id="tbtitulo"></h2><i id="luz" title="Estado de la simulación"></i><button class="ib" data-d="resolver" title="Simular"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8l4 16l3-8h4"/></svg></button><button class="ib" data-d="tema" data-o="dia" title="Modo día"><svg viewBox="0 0 24 24"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button class="ib" data-d="tema" data-o="noche" title="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Hoja de cálculo</button></div></div>
+<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer id="pal"><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa"><b data-d="tpal" class="on">Paleta de Equipos</b><b data-d="tmod">Modelos</b></div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos"><option value="1">1 ef.</option><option value="2">2 ef.</option><option value="3" selected>3 ef.</option></select></div></div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="resolver">▶ Simular</button></div></footer><div id="msgs"></div><div id="estbar"></div><div id="hoja" hidden></div></section>`);
-document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="mis">Mis simulaciones</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><div id="ext"></div><p id="dsub"></p></aside>`);
+document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="mis">Mis simulaciones</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const ETQ = { tablas: 'Tablas de vapor', psat: 'Ec. de Antoine', balance: 'Cálculo de Entalpías', fav: 'Favoritos' };
 const navOrig = ['tablas', 'psat', 'balance', 'fav'].map(v => document.querySelector(`nav button[data-v="${v}"]`)).filter(Boolean);
@@ -1103,7 +1105,8 @@ function conectar(s, x, y) {
   else colocar(s, b, entra, !horiz);
   return true;
 }
-$('#diag').addEventListener('pointerdown', e => {
+$('#diag').addEventListener('pointerdown', pdPaleta); $('#side').addEventListener('pointerdown', pdPaleta);
+function pdPaleta(e) {
   if (toques.size > 1) return;
   const p = e.target.closest('[data-p]'), g = e.target.closest('#lz [data-b], #lz [data-s], #lz [data-e]');
   if (p) arr = { tipo: p.dataset.p, x: e.clientX, y: e.clientY };
@@ -1113,7 +1116,7 @@ $('#diag').addEventListener('pointerdown', e => {
     arr = { o, b, e: en, i: +(en ? g.dataset.e : g.dataset.s), x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y,
       etq: !!e.target.closest('[data-lab]') && !modo, lab: o.lab || [0, 0], p0: enLienzo(e) };
   }
-});
+}
 addEventListener('pointermove', e => {
   if (arr && arr.etq) {
     if (!arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
@@ -1143,7 +1146,7 @@ addEventListener('pointerup', e => {
   if (a.tipo) {
     const r = $('#lz').getBoundingClientRect(), movio = Math.hypot(e.clientX - a.x, e.clientY - a.y) > 10;
     const dentro = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
-    const v = $('#diag footer').getBoundingClientRect();
+    const v = $('#pal').getBoundingClientRect();
     if (movio && (!dentro || e.clientX > v.left && e.clientX < v.right && e.clientY > v.top && e.clientY < v.bottom)) return;
     const n = D.bloques.length, [x, y] = (movio ? punto(e) : [195, 100 + 120 * n]).map(Math.round);
     if (a.tipo === 'flu') {
@@ -1196,7 +1199,9 @@ const clic = e => {
   if (d === 'res') resultados();
   if (d === 'topocultar') document.getElementById('btop').click();
   if (d === 'paleta') { sinPaleta = !sinPaleta; anotar('ent_paleta', sinPaleta ? 'no' : 'si'); aspecto(); }
-  if (d === 'mis') misSim();
+  if (d === 'extab') { $('#ext').classList.toggle('abierto'); $('#bext').classList.toggle('abierto'); }
+  if (d === 'mis' || d === 'tmod') misSim();
+  if (d === 'pant') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
   if (d === 'abrirm') abrirGuardada(v);
   if (d === 'borrarm') { try { const m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); delete m[v]; localStorage.setItem('ent_mis', JSON.stringify(m)); } catch (e) {} misSim(); }
   if (d === 'tema') { noche = v ? v === 'noche' : !noche; anotar('ent_tema', noche ? 'noche' : 'dia'); aspecto(); }
@@ -1319,8 +1324,8 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => mueve = null); addEventListener('pointercancel', () => mueve = null);
 /* la paleta se mueve desde su barra de título */
 $('#diag').addEventListener('pointerdown', e => {
-  if (!e.target.closest('.asa') || innerWidth < 700) return;
-  e.preventDefault(); const f = $('#diag footer'); ventana = { f, x: e.clientX - f.offsetLeft, y: e.clientY - f.offsetTop };
+  if (!e.target.closest('.asa') || innerWidth < 700 || $('#pal').parentNode.id === 'side') return;
+  e.preventDefault(); const f = $('#pal'); ventana = { f, x: e.clientX - f.offsetLeft, y: e.clientY - f.offsetTop };
 });
 addEventListener('pointermove', e => {
   if (!ventana) return;
@@ -1359,9 +1364,12 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.6</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.6</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.7</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.7</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
+/* paleta al pie del menú en pantallas anchas; sobre el lienzo en las angostas */
+(() => { const q = matchMedia('(min-width:1000px)'), ub = () => { const f = $('#pal'); f.querySelectorAll('[data-p]').forEach(b => b.title = b.textContent.trim()); if (q.matches) { f.classList.add('lat'); $('#side').appendChild(f); } else { f.classList.remove('lat'); $('#diag').insertBefore(f, $('#msgs')); } }; ub(); q.addEventListener('change', ub); })();
+setInterval(() => { const z = $('#zpct'); if (z && !$('#diag').hidden && pest === 'sim') { try { z.textContent = Math.round(100 * $('#lz').getBoundingClientRect().width / visible().w) + '%'; } catch (e) {} } }, 400);
 })();
