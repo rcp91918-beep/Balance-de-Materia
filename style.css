@@ -260,3 +260,6 @@ header{top:20px}
 .tren{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .tren select{font-size:10px;padding:2px;width:100%}
 #lz g[data-tr] path{stroke-linejoin:round}
+
+/* ---------- versión 2.9: textos que se pueden arrastrar ---------- */
+#lz g[data-lab]{cursor:move}

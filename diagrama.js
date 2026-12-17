@@ -90,7 +90,7 @@ function crearTren(n, donde, previo) {
 /* quita el tren completo y devuelve sus datos */
 function quitarTren(id) {
   const t = trenDe(id), datos = {};
-  D.corr.filter(c => c.tren === id && (c.r === 'F' || c.r === 'S' || c.k === t.n)).forEach(c => datos[c.r] = { F: c.F, T: c.T, p: c.p, w: c.w, ver: c.ver });
+  D.corr.filter(c => c.tren === id && (c.r === 'F' || c.r === 'S' || c.k === t.n)).forEach(c => datos[c.r] = { F: c.F, T: c.T, p: c.p, w: c.w, ver: c.ver, lab: c.lab });
   const U = D.bloques.filter(b => b.tren === id).map(b => [b.U, b.E]);
   D.bloques = D.bloques.filter(b => b.tren !== id); D.corr = D.corr.filter(c => c.tren !== id); D.trenes = D.trenes.filter(z => z.id !== id);
   return { id, t, datos, U };
@@ -523,6 +523,11 @@ function hojaComponente(n) {
 const ancho = () => innerWidth >= 700 && innerWidth > innerHeight;
 const P = (x, y) => ancho() ? [y * 1.5, x] : [x, y];
 const bl = id => D.bloques.find(b => b.id === id);
+/* texto que se puede arrastrar: conserva su desplazamiento (o.lab) y tiene una zona amplia para agarrarlo */
+function etiqueta(o, svg, x, y, w, h) {
+  const [dx, dy] = o.lab || [0, 0];
+  return `<g data-lab="1" transform="translate(${dx} ${dy})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>${svg}</g>`;
+}
 function lienzo() {
   roles();
   const h = ancho(); let lineas = '', tarjetas = '', minX = 0, minY = 0, maxX = h ? 900 : 390, maxY = h ? 390 : 620;
@@ -575,9 +580,10 @@ function lienzo() {
     const rot = b ? giro.get('a' + i) : a ? giro.get('d' + i) : 0, der = !h && (a || b);
     const [x, y] = pt, l = etiquetas(i);
     minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 28 + 13 * l.length);
+    if (s.lab) { const [u, w] = [x + s.lab[0], y + s.lab[1]]; minX = Math.min(minX, u - 70); maxX = Math.max(maxX, u + 110); minY = Math.min(minY, w - 30); maxY = Math.max(maxY, w + 28 + 13 * l.length); }
     const nm = `<text class="t${k}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(s.n + (s.rol ? ` (${s.rol})` : ''))}</text>`;
     const ls = l.map(([t, puesto], j) => `<text ${puesto ? 'class="dato" ' : ''}${der ? `x="26" y="${11 + 13 * j}"` : `text-anchor="middle" y="${36 + 13 * j}"`}>${esc(t)}</text>`).join('');
-    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${nm}${ls}</g>`;
+    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(s, nm + ls, der ? 22 : -55, der ? -14 : 13, 110, (der ? 30 : 28) + 13 * l.length)}</g>`;
   });
   D.ener.forEach((e, i) => {
     const pt = P(e.px, e.py), b = e.b && bl(e.b), bp = b && P(b.x, b.y), Q = qEner(e), sale = Q != null && Q < 0, [x, y] = pt, der = !h && bp;
@@ -585,7 +591,7 @@ function lienzo() {
     if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, ke, ' en'); lineas += '</g>'; }
     const rot = bp ? giro.get('e' + i) : 0;
     minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 50);
-    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="t${ke}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text></g>`;
+    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(e, `<text class="t${ke}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text>`, der ? 22 : -55, der ? -14 : 13, 110, 40)}</g>`;
   });
   D.bloques.forEach(b => {
     const [x, y] = P(b.x, b.y), Q = R && calor(b);
@@ -593,8 +599,11 @@ function lienzo() {
       const q = h ? [x, y + 110] : [x - 130, y];
       linea(q, [x, y], false, 'm en'); caja(q[0], q[1], Q > 0 ? 'Q entra' : 'Q sale', [Math.abs(Q).toFixed(1) + ' kJ/h'], '', 'tm');
     }
+    /* en los evaporadores del tren: coeficiente U y área */
+    const datos = b.tren ? [...(b.U ? [`U = ${b.U} W/m²·K`] : []), ...(R && R.trenes ? [`A = ${R.trenes.get(b.tren).Am.toFixed(1)} m²`] : [])] : [];
+    if (b.lab) { minX = Math.min(minX, x + b.lab[0]); maxX = Math.max(maxX, x + b.lab[0] + 140); minY = Math.min(minY, y + b.lab[1] - 40); maxY = Math.max(maxY, y + b.lab[1] + 40); }
     minX = Math.min(minX, x - 40); maxX = Math.max(maxX, x + 110); minY = Math.min(minY, y - 40); maxY = Math.max(maxY, y + 50);
-    tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/><text class="nom" x="34" y="-14">${esc(b.n)}</text>${b.tren && R && R.trenes ? `<text x="34" y="0">A = ${R.trenes.get(b.tren).Am.toFixed(1)} m²</text>` : ''}</g>`;
+    tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/>${etiqueta(b, `<text class="nom" x="34" y="-14">${esc(b.n)}</text>${datos.map((t, k) => `<text x="34" y="${14 * k}">${esc(t)}</text>`).join('')}`, 31, -27, 96, 17 + 14 * datos.length)}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
   if (D.trenes.length && ancho() && !$('#diag').classList.contains('sinpal')) maxX += (maxX - minX) * .2;
@@ -922,7 +931,8 @@ $('#ext').innerHTML = navOrig.map((b, i) => {
   if (!l) return `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`;
   return `<button class="pill ext" data-x="${i}" aria-expanded="false">${b.innerHTML}<span class="flecha">▸</span></button><div class="subm" hidden>${l.map(([id, t]) => `<button class="pill ext subop" data-x="${i}" data-id="${esc(id)}">${esc(t)}</button>`).join('')}</div>`;
 }).join('');
-const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
+const enLienzo = e => new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse());
+const punto = e => { const p = enLienzo(e); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; colocar(e, b, true, true); return true; }
 /* primer lugar libre junto al bloque (en coordenadas de pantalla) */
 function colocar(c, b, ent, arriba) {
@@ -954,10 +964,18 @@ $('#diag').addEventListener('pointerdown', e => {
   else if (g) {
     e.preventDefault();
     const b = !!g.dataset.b, en = g.dataset.e != null, o = b ? bl(+g.dataset.b) : en ? D.ener[g.dataset.e] : D.corr[g.dataset.s], [x, y] = punto(e);
-    arr = { o, b, e: en, i: +(en ? g.dataset.e : g.dataset.s), x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y };
+    arr = { o, b, e: en, i: +(en ? g.dataset.e : g.dataset.s), x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y,
+      etq: !!e.target.closest('[data-lab]') && !modo, lab: o.lab || [0, 0], p0: enLienzo(e) };
   }
 });
 addEventListener('pointermove', e => {
+  if (arr && arr.etq) {
+    if (!arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
+    if (!arr.movio) snap();
+    const p = enLienzo(e); arr.movio = true;
+    arr.o.lab = [Math.round(arr.lab[0] + p.x - arr.p0.x), Math.round(arr.lab[1] + p.y - arr.p0.y)];
+    return lienzo();
+  }
   if (arr && arr.o && modo === 'unir') {
     arr.movio = true; lienzo();
     const [x1, y1] = P(arr.b ? arr.o.x : arr.o.px, arr.b ? arr.o.y : arr.o.py), [x2, y2] = P(...punto(e));
@@ -991,6 +1009,7 @@ addEventListener('pointerup', e => {
     else D.bloques.push({ id: D.id++, n: `${TIPOS[a.tipo][0]} ${D.id - 1}`, t: a.tipo, x, y });
     return cambio();
   }
+  if (a.etq && a.movio) { guardar(); $('[data-d=deshacer]').disabled = false; return; }
   if (modo === 'unir' && a.o.tren) return lienzo();
   if (modo === 'unir') {
     const [x, y] = punto(e), [u, v] = P(x, y), destino = cerca(x, y, a.b ? a.o.id : 0);
@@ -1176,8 +1195,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.8</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.8</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.9</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.9</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
