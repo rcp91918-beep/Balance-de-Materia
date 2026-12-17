@@ -198,12 +198,12 @@ function etiquetas(i) {
   const val = (dato, calc) => !vacio(dato) ? dec4(dato) : calc != null ? dec4(calc) : '?';
   const en = (k, x) => x == null || x === '' || !isFinite(+x) ? '?' : dec4(conv(x, k, uni(c, k), 1));
   const t = termo(i);
-  if (v.vf) l.push(`Fracción vapor ${t.vf == null ? '?' : dec4(t.vf)}`);
-  if (v.T) l.push(`T ${en('T', !vacio(c.T) ? num(c.T) : t.T)} ${uni(c, 'T')}`);
-  if (v.p) l.push(`P ${en('p', !vacio(c.p) ? num(c.p) : t.p)} ${uni(c, 'p')}`);
-  if (v.F && (r || !vacio(c.F) || !vacio(c.N) || c.ver)) l.push(`${en('F', masa(i))} ${uni(c, 'F')}`);
-  if (v.mol) l.push(`${en('N', molar(i))} ${uni(c, 'N')}`);
-  if (v.x) D.comps.forEach((n, j) => l.push(`${n}: ${val(c.x[j], r && r.x[j])}`));
+  if (v.vf) l.push([`Fracción vapor ${t.vf == null ? '?' : dec4(t.vf)}`, !vacio(c.vf)]);
+  if (v.T) l.push([`T ${en('T', !vacio(c.T) ? num(c.T) : t.T)} ${uni(c, 'T')}`, !vacio(c.T)]);
+  if (v.p) l.push([`P ${en('p', !vacio(c.p) ? num(c.p) : t.p)} ${uni(c, 'p')}`, !vacio(c.p)]);
+  if (v.F && (r || !vacio(c.F) || !vacio(c.N) || c.ver)) l.push([`${en('F', masa(i))} ${uni(c, 'F')}`, !vacio(c.F)]);
+  if (v.mol) l.push([`${en('N', molar(i))} ${uni(c, 'N')}`, !vacio(c.N) && vacio(c.F)]);
+  if (v.x) D.comps.forEach((n, j) => l.push([`${n}: ${val(c.x[j], r && r.x[j])}`, !vacio(c.x[j])]));
   return l;
 }
 
@@ -325,7 +325,7 @@ function lienzo() {
     const [x, y] = pt, l = etiquetas(i);
     minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 28 + 13 * l.length);
     const nm = `<text class="t${k}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(s.n)}</text>`;
-    const ls = l.map((t, j) => `<text ${der ? `x="26" y="${11 + 13 * j}"` : `text-anchor="middle" y="${36 + 13 * j}"`}>${esc(t)}</text>`).join('');
+    const ls = l.map(([t, puesto], j) => `<text ${puesto ? 'class="dato" ' : ''}${der ? `x="26" y="${11 + 13 * j}"` : `text-anchor="middle" y="${36 + 13 * j}"`}>${esc(t)}</text>`).join('');
     tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${nm}${ls}</g>`;
   });
   D.ener.forEach((e, i) => {
@@ -334,7 +334,7 @@ function lienzo() {
     if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, ke, ' en'); lineas += '</g>'; }
     const rot = bp ? giro.get('e' + i) : 0;
     minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 50);
-    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="t${ke}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text></g>`;
+    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="t${ke}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text></g>`;
   });
   D.bloques.forEach(b => {
     const [x, y] = P(b.x, b.y), Q = R && calor(b);
@@ -513,10 +513,10 @@ function simular() {
 }
 function resultados() {
   const error = simular(); if (error) return hoja(`<div class="mal">${esc(error)}</div>`);
-  const fila = (a, b) => `<div class="fila"><span>${esc(a)}</span><b>${b}</b></div>`;
+  const fila = (a, b, puesto) => `<div class="fila"><span>${esc(a)}</span><b${puesto ? ' class="dato"' : ''}>${b}</b></div>`;
   const ent = D.corr.reduce((t, s, i) => t + (s.de ? 0 : R[i].F), 0), sal = D.corr.reduce((t, s, i) => t + (s.a ? 0 : R[i].F), 0);
   hoja(`<h2>Resultados</h2>${R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x > 1.000001)) ? '<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>' : `<div class="ok">✓ Balance cerrado: entra ${ent.toFixed(1)} = sale ${sal.toFixed(1)} ${D.unidad}</div>`}
-  ${D.corr.map((s, i) => `<div class="card"><h3>${esc(s.n)}</h3>${fila('Flujo', R[i].F.toFixed(2) + ' ' + D.unidad)}${R[i].T == null ? '' : fila('Temperatura', +R[i].T.toFixed(2) + ' °C')}${R[i].p == null ? '' : fila('Presión', +R[i].p.toFixed(3) + ' atm')}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4))).join('')}</div>`).join('')}
+  ${D.corr.map((s, i) => `<div class="card"><h3>${esc(s.n)}</h3>${fila('Flujo', R[i].F.toFixed(2) + ' ' + D.unidad, !vacio(s.F))}${R[i].T == null ? '' : fila('Temperatura', +R[i].T.toFixed(2) + ' °C', !vacio(s.T))}${R[i].p == null ? '' : fila('Presión', +R[i].p.toFixed(3) + ' atm', !vacio(s.p))}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4), !vacio(s.x[j]))).join('')}</div>`).join('')}
   ${R.ext && R.ext.length ? `<div class="card"><h3>Avance de reacciones</h3>${R.ext.map(o => fila(o.n, +o.v.toFixed(4) + uMol())).join('')}</div>` : ''}
   <div class="card"><h3>Energía</h3>${D.bloques.map(b => { const Q = calor(b); return fila(b.n, Q === null ? 'sin datos' : Q.toFixed(1) + ' kJ/h'); }).join('')}<small>Q positivo = se aporta calor. Alimentos con Cp aproximado.</small></div>`);
   $('#hoja').oninput = null;
@@ -592,8 +592,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v26');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v26' : 'Añadir reacciones · v26'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v27');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v27' : 'Añadir reacciones · v27'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
@@ -714,7 +714,7 @@ const clic = e => {
   if (d === 'soltar') { const [k, i] = v.split(':'); snap(); D.corr[i][k === 'ent' ? 'a' : 'de'] = 0; cambio(); hojaBloque(b); }
   if (d === 'deshacer') { if (!hist.length) return; D = JSON.parse(hist.pop()); R = null; cambio(); }
   if (d === 'zmas' || d === 'zmenos') { const r = $('#lz').getBoundingClientRect(); zoom(r.left + r.width / 2, r.top + r.height / 2, d === 'zmas' ? .8 : 1.25); }
-  if (d === 'zfit') { vista = null; lienzo(); }
+  if (d === 'zfit') { vista = null; lienzo(); verZoom(); }
   if (['rdel', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
   if (d === 'tab') pestana(v);
   if (d === 'add') ponerComps([...D.comps, v]);
@@ -747,7 +747,13 @@ function visible() {
   const a = new DOMPoint(r.left, r.top).matrixTransform(m), b = new DOMPoint(r.right, r.bottom).matrixTransform(m);
   return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
 }
+let relojZoom;
+function verZoom() {
+  $('.zoom').classList.add('ver'); clearTimeout(relojZoom);
+  relojZoom = setTimeout(() => $('.zoom').classList.remove('ver'), 2500);
+}
 function zoom(cx, cy, f) {
+  verZoom();
   const v = vista || visible(), r = $('#lz').getBoundingClientRect();
   f = Math.min(Math.max(v.w * f, 40), 8000) / v.w;
   const px = v.x + (cx - r.left) / r.width * v.w, py = v.y + (cy - r.top) / r.height * v.h;

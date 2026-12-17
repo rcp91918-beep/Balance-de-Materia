@@ -213,3 +213,14 @@ body.sinmenu .zoom{top:56px;left:10px}
 
 /* ---------- v26: ficha del componente ---------- */
 #compv tr[data-comp]{cursor:pointer;touch-action:manipulation;user-select:none}
+
+/* ---------- v27: zoom solo al usarlo; azul = dato que se ingresa, negro = calculado ---------- */
+.zoom{opacity:0;pointer-events:none;transition:opacity .3s}
+.zoom.ver{opacity:1;pointer-events:auto}
+:root{--dato:#0a6cff}:root[data-tema=noche]{--dato:#5aa9ff}
+#diag[data-tab=sim]{--dato:#0a6cff}
+input,select,.panel input,.panel select{color:var(--dato)}
+#hoja input::placeholder,#compv input::placeholder{color:var(--texto)}
+#hoja input[placeholder="<vacío>"]::placeholder,#hoja input[placeholder^="Ej"]::placeholder,#compv input#buscar::placeholder{color:var(--dato);opacity:.75}
+#lz text.dato{fill:var(--dato);font-weight:700}
+b.dato{color:var(--dato)}
