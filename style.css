@@ -93,3 +93,11 @@ small{color:#6b7a87}
 #diag[data-tab=reac] :is(#lz,footer,.res,.zoom,#msgs){display:none}
 #diag[data-tab=reac] #compv{display:grid}
 #diag[data-tab=reac] #compv>.card:not(#reacv),#diag[data-tab=comp] #reacv{display:none}
+
+/* ---------- v11: menú vertical Propiedades / Simulación ---------- */
+.mnu{flex-direction:column;gap:6px}
+.m1{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sub{position:static;display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;background:none;box-shadow:none;padding:0;min-width:0}
+.sub[hidden]{display:none!important}
+.zoom{top:150px}
+@media (min-width:700px){#diag footer{top:150px;max-height:calc(100% - 164px)}}
