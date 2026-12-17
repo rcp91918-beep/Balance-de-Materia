@@ -709,7 +709,12 @@ document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
 document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" data-d="tab" data-o="comp">Añadir componentes</button><button class="pill" data-d="tab" data-o="reac">Añadir reacciones</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><button class="pill res" data-d="paleta" id="bpal"></button><button class="pill" data-d="tema" id="btema"></button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const navOrig = [...document.querySelectorAll('nav button')].filter(b => !/balance/i.test(b.textContent));
-$('#ext').innerHTML = navOrig.map((b, i) => `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`).join('');
+/* Tablas y Psat/Tsat despliegan subbotones; otro clic los esconde */
+$('#ext').innerHTML = navOrig.map((b, i) => {
+  const l = window.App && App.lista(b.dataset.v);
+  if (!l) return `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`;
+  return `<button class="pill ext" data-x="${i}" aria-expanded="false">${b.innerHTML}<span class="flecha">▸</span></button><div class="subm" hidden>${l.map(([id, t]) => `<button class="pill ext subop" data-x="${i}" data-id="${esc(id)}">${esc(t)}</button>`).join('')}</div>`;
+}).join('');
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; colocar(e, b, true, true); return true; }
 /* primer lugar libre junto al bloque (en coordenadas de pantalla) */
@@ -797,7 +802,11 @@ addEventListener('pointerup', e => {
 });
 const clic = e => {
   const x = e.target.closest('[data-x]');
-  if (x) { $('#diag').hidden = true; $('#side').dataset.tab = 'app'; document.querySelectorAll('#side .pill').forEach(p => p.classList.toggle('on', p === x)); $('#side').classList.remove('ab'); return navOrig[+x.dataset.x].click(); }
+  if (x && x.hasAttribute('aria-expanded')) {
+    const abrir = x.nextElementSibling.hidden; x.nextElementSibling.hidden = !abrir;
+    x.setAttribute('aria-expanded', abrir); x.querySelector('.flecha').textContent = abrir ? '▾' : '▸'; return;
+  }
+  if (x) { $('#diag').hidden = true; $('#side').dataset.tab = 'app'; document.querySelectorAll('#side .pill').forEach(p => p.classList.toggle('on', p === x)); $('#side').classList.remove('ab'); const nav = navOrig[+x.dataset.x]; return x.dataset.id ? App.abrir(nav.dataset.v, x.dataset.id) : nav.click(); }
   const t = e.target.closest('[data-d]'); if (!t) return;
   $('#side').classList.remove('ab');
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
@@ -943,8 +952,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.3</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.3</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.4</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.4</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };

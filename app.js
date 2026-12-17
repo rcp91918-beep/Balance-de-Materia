@@ -132,8 +132,9 @@ const T = leer('ent_tablas', { t: 'satT', T: '100', P: '101.325', x: '', q: '' }
 const CAB = ['v (m³/kg)', 'u (kJ/kg)', 'h (kJ/kg)', 's (kJ/kg·K)'];
 const tabla = (cab, filas) => `<div class="scroll"><table><tr>${cab.map(x => `<th>${x}</th>`).join('')}</tr>${filas.map(f => `<tr>${f.map(v => `<td>${typeof v === 'number' ? fmt(v) : esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const entrada = (k, t, extra = '') => `<div class="fila"><span>${t}</span><input type="text" inputmode="decimal" data-t="${k}" value="${esc(T[k])}" ${extra}></div>`;
+const TABLAS = [['satT', 'Agua saturada por temperatura (A-4)'], ['satP', 'Agua saturada por presión (A-5)'], ['sobre', 'Vapor sobrecalentado / agua comprimida (A-6, A-7)'], ['prop', 'Propiedades de sustancias y ΔH°f'], ['cp', 'Capacidades caloríficas Cp'], ['hf', 'ΔH°f de tu Excel']];
 function vTablas() {
-  let h = `<div class="card"><select data-t="t" style="width:100%">${opciones([['satT', 'Agua saturada por temperatura (A-4)'], ['satP', 'Agua saturada por presión (A-5)'], ['sobre', 'Vapor sobrecalentado / agua comprimida (A-6, A-7)'], ['prop', 'Propiedades de sustancias y ΔH°f'], ['cp', 'Capacidades caloríficas Cp'], ['hf', 'ΔH°f de tu Excel']], T.t)}</select></div>`;
+  let h = '';
   if (T.t === 'satT' || T.t === 'satP') h += `<div class="card">${T.t === 'satT' ? entrada('T', 'T (°C)') : entrada('P', 'P (kPa)')}${entrada('x', 'Calidad x (0–1, opcional)')}</div>`;
   if (T.t === 'sobre') h += `<div class="card">${entrada('P', 'P (kPa)')}${entrada('T', 'T (°C)')}</div>`;
   if (['prop', 'cp', 'hf'].includes(T.t)) h += `<div class="card"><input data-t="q" value="${esc(T.q)}" placeholder="Buscar…" style="width:100%"></div>`;
@@ -179,8 +180,7 @@ const A = leer('ent_antoine', { id: 'B2', s: 'Water', P: '101.325', T: '25' });
 function vPsat() {
   const t = DATOS.antoine.find(x => x.id === A.id);
   if (!t.d.some(f => f[0] === A.s)) A.s = (t.d.find(f => /^(agua|water)/i.test(f[0])) || t.d[0])[0];
-  return `<div class="card"><h3>Tabla de Antoine</h3><select data-p="id" style="width:100%">${opciones(DATOS.antoine.map(x => [x.id, x.nom]), A.id)}</select>
-  <div class="fila"><span>Sustancia</span><select data-p="s">${opciones(t.d.map(f => [f[0], `${f[0]} (${f[1]})`]), A.s)}</select></div>
+  return `<div class="card"><div class="fila"><span>Sustancia</span><select data-p="s">${opciones(t.d.map(f => [f[0], `${f[0]} (${f[1]})`]), A.s)}</select></div>
   <div class="fila"><span>P (${t.p})</span><input type="text" inputmode="decimal" data-p="P" value="${esc(A.P)}"></div>
   <div class="fila"><span>T (${t.t})</span><input type="text" inputmode="decimal" data-p="T" value="${esc(A.T)}"></div></div><div id="pres"></div>`;
 }
@@ -215,7 +215,7 @@ function vFav() {
 /* ---------- navegación y eventos ---------- */
 function pintar() {
   const y = scrollY;
-  const titulos = { balance: ['Balance', `Unidad: ${NOMBRE_U()} · base 1 h`], tablas: ['Tablas', 'Vapor de agua y propiedades'], psat: ['Psat / Tsat', 'Ecuación de Antoine'], fav: ['Favoritos', 'Ejercicios guardados'] };
+  const titulos = { balance: ['Balance', `Unidad: ${NOMBRE_U()} · base 1 h`], tablas: ['Tablas', (TABLAS.find(o => o[0] === T.t) || TABLAS[0])[1]], psat: ['Psat / Tsat', 'Antoine ' + DATOS.antoine.find(x => x.id === A.id).nom], fav: ['Favoritos', 'Ejercicios guardados'] };
   [$('titulo').textContent, $('sub').textContent] = titulos[vista];
   $('estrella').style.visibility = vista === 'balance' ? 'visible' : 'hidden';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === vista));
@@ -288,6 +288,11 @@ document.addEventListener('click', e => {
   if (a === 'borrar') { if (!confirm('¿Borrar este ejercicio?')) return; const l = leer('ent_fav', []); l.splice(j, 1); guardar('ent_fav', l); }
   cambio(); normalizar(); pintar();
 });
+/* lo usa el menú lateral para sus subbotones */
+window.App = {
+  lista: v => v === 'tablas' ? TABLAS : v === 'psat' ? DATOS.antoine.map(x => [x.id, x.nom]) : null,
+  abrir(v, id) { if (v === 'tablas') T.t = id; else if (id !== A.id) convertirAntoine(id); vista = v; pintar(); scrollTo(0, 0); }
+};
 pintar();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw-entalpias.js').catch(() => {});
 })();
