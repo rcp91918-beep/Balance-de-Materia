@@ -145,12 +145,34 @@ function cambio() { R = null; guardar(); pintar(); }
 const hoja = h => { $('#hoja').innerHTML = `<div class="panel"><button class="x cerrar" data-d="cerrar">×</button>${h}</div>`; $('#hoja').hidden = false; };
 const cerrar = () => { $('#hoja').hidden = true; cambio(); };
 const campo = (t, k, v, ph = '') => `<label class="campo">${t}<input data-f="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
-function hojaBloque(b) {
-  hoja(`<h2>Configurar bloque</h2>${campo('Nombre', 'n', b.n)}<div class="tipos">${Object.keys(TIPOS).map(t => `<button data-d="tipo" data-o="${t}" class="${b.t === t ? 'on' : ''}">${icono(t)}<br>${TIPOS[t][0]}</button>`).join('')}</div>
-  ${D.corr.map((s, i) => s.a === b.id || s.de === b.id ? `<button class="item" data-d="corr" data-o="${i}"><b>${s.a === b.id ? 'Entrada' : 'Salida'}: ${esc(s.n)}</b><span>${esc(s.F || '?')} ${D.unidad}</span></button>` : '').join('')}
-  <button class="btn" data-d="mas" data-o="ent">+ Entrada</button> <button class="btn" data-d="mas" data-o="sal">+ Salida</button><button class="grande" data-d="cerrar">Guardar bloque</button>`);
-  $('#hoja').oninput = e => { b.n = e.target.value; guardar(); };
+function hojaBloque(b, nota = '') {
+  const columna = (k, titulo) => {
+    const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
+    const libres = D.corr.filter(c => !c[mio] && c[otro] !== b.id);
+    return `<div class="col"><h3>${titulo}</h3>${D.corr.map((c, i) => c[mio] === b.id ? `<div class="item"><button class="nombre" data-d="corr" data-o="${i}">${esc(c.n)}</button><button class="x" data-d="soltar" data-o="${k}:${i}" title="Desconectar">×</button></div>` : '').join('')}
+    <input data-con="${k}" list="l-${k}" placeholder="<< Corriente >>" autocomplete="off"><datalist id="l-${k}">${libres.map(c => `<option value="${esc(c.n)}">`).join('')}</datalist></div>`;
+  };
+  const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
+  hoja(`<h2>${TIPOS[b.t][0]}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
+  <small>Elige una corriente de la lista o escribe un número o letra nuevo y presiona Enter.</small>
+  <div class="${falta || nota ? 'mal' : 'ok'}">${esc(nota || falta || 'OK')}</div>
+  <details><summary>Cambiar tipo de bloque</summary><div class="tipos">${Object.keys(TIPOS).map(t => `<button data-d="tipo" data-o="${t}" class="${b.t === t ? 'on' : ''}">${icono(t)}<br>${TIPOS[t][0]}</button>`).join('')}</div></details>
+  <button class="grande" data-d="cerrar">Cerrar</button>`);
+  $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); } };
   $('#hoja').dataset.b = b.id;
+}
+/* conecta una corriente existente al bloque o crea una nueva con ese nombre */
+function asignar(b, k, nombre) {
+  if (!nombre) return;
+  const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
+  let c = D.corr.find(c => c.n === nombre);
+  if (c && (c[mio] || c[otro] === b.id)) return hojaBloque(b, `La corriente ${nombre} ya está conectada.`);
+  if (!c) { nuevaCorriente(0, 0, b.x, b.y); c = D.corr[D.corr.length - 1]; c.n = nombre; }
+  c[mio] = b.id;
+  const n = D.corr.filter(z => z[mio] === b.id).length - 1;
+  if (c[otro]) { const o = bl(c[otro]); c.px = Math.round((o.x + b.x) / 2 + 60); c.py = Math.round((o.y + b.y) / 2); }
+  else { c.px = b.x + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 90; c.py = b.y + (k === 'ent' ? -100 : 100); }
+  cambio(); hojaBloque(b);
 }
 function hojaCorriente(s, tab = 'cond') {
   const i = D.corr.indexOf(s), r = R && R[i];
@@ -219,7 +241,7 @@ function pestana(p) {
   pest = p === 'sim' && !D.comps.length ? 'comp' : p;
   $('#diag').dataset.tab = pest;
   document.querySelectorAll('#diag .tab').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
-  if (pest === 'comp') { vistaComps(); aviso('1. Elige los componentes · v6'); } else pintar();
+  if (pest === 'comp') { vistaComps(); aviso('1. Elige los componentes · v7'); } else pintar();
 }
 
 /* ---------- pantalla y eventos ---------- */
@@ -306,7 +328,7 @@ $('#diag').addEventListener('click', e => {
   if (d === 'corr') hojaCorriente(D.corr[v]);
   if (d === 'desc') { const s = D.corr[$('#hoja').dataset.s]; s.k = s.de && !s.a ? 'sal' : 'ent'; s.de = s.a = 0; cerrar(); }
   if (d === 'ws') hojaCorriente(D.corr[$('#hoja').dataset.s], v);
-  if (d === 'mas') { const n = D.corr.filter(s => s.a === b.id || s.de === b.id).length; nuevaCorriente(v === 'ent' ? 0 : b.id, v === 'ent' ? b.id : 0, b.x + (n % 2 ? 130 : -130), b.y + (v === 'ent' ? -70 : 70)); guardar(); hojaCorriente(D.corr[D.corr.length - 1]); }
+  if (d === 'soltar') { const [k, i] = v.split(':'); D.corr[i][k === 'ent' ? 'a' : 'de'] = 0; cambio(); hojaBloque(b); }
   if (d === 'ej' && confirm('¿Reemplazar tu diagrama por el ejemplo?')) { D = ejemplo(); cambio(); }
   if (d === 'nuevo' && confirm('¿Borrar todo el diagrama?')) { D = { unidad: D.unidad, comps: D.comps, id: 1, bloques: [], corr: [] }; cambio(); }
   if (d === 'tab') pestana(v);
@@ -316,6 +338,8 @@ $('#diag').addEventListener('click', e => {
 /* los desplegables no deben llegar a app.js */
 $('#diag').addEventListener('change', e => {
   e.stopPropagation();
+  const k = e.target.dataset.con;
+  if (k) asignar(bl(+$('#hoja').dataset.b), k, e.target.value.trim());
   if (e.target.id === 'fam') { fam = e.target.value; filas(); }
   if (e.target.id === 'uni') { D.unidad = e.target.value; R = null; guardar(); }
 });

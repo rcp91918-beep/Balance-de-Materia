@@ -65,3 +65,6 @@ small{color:#6b7a87}
 .flu{fill:#35b6e8;stroke:#157a9f}#msgs{display:none}
 #hoja table input:not([type=checkbox]){width:130px;text-align:right}
 @media (min-width:700px){#hoja{align-items:center}.panel{border-radius:14px}#msgs{display:block;position:absolute;left:10px;bottom:10px;width:360px;max-width:50%;max-height:110px;overflow:auto;background:#fff;border:1px solid #cfd8de;border-radius:8px;padding:8px 10px;font-size:12px;color:#a53a14}#diag[data-tab=comp] #msgs{display:none}}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.col{border:1px solid #cfd8de;border-radius:10px;padding:8px;min-height:150px;min-width:0}
+.col input{width:100%;text-align:center}.col .item{align-items:center;padding:2px 8px;background:#fff3b0}.nombre{border:0;background:none;font:700 15px system-ui,sans-serif;color:#0b3fbf;flex:1;cursor:pointer}
+.cols+small{display:block;margin-bottom:8px}
