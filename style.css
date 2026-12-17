@@ -240,3 +240,11 @@ body,body.sinmenu{padding-bottom:20px}
 #diag[data-tab=menu] #inicio{display:flex;flex-direction:column;gap:12px;color:#6b7280}
 #inicio h1{font-size:34px;color:#1f2937}#inicio span{color:#1e88e5}
 @media (max-width:699px){body:has(#side.ab) #inicio{visibility:hidden}}
+
+/* ---------- versión 2.2: franja oscura arriba y abajo ---------- */
+#franja,#version{background:#1f2937;color:#fff;border:0}
+#franja{position:fixed;left:0;right:0;top:0;height:20px;z-index:20}
+body,body.sinmenu{padding-top:20px}
+#diag,#side,#hoja{top:20px}
+header{top:20px}
+#burger{top:28px}
