@@ -70,3 +70,16 @@ small{color:#6b7a87}
 .cols+small{display:block;margin-bottom:8px}
 .flu.n{fill:#e53935;stroke:#8e1b1b}.flu.m{fill:#2e9e55;stroke:#14603a}path.n{fill:none;stroke:#c62828;stroke-width:2}#lz .tn{fill:#c62828;font-weight:700}
 .panel input.calc::placeholder{color:#16212b;font-weight:700}
+
+/* ---------- v9: fondo blanco, zoom, energía ---------- */
+#diag,#lz{background:#fff}
+#lz text{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.zoom{position:absolute;top:84px;left:10px;z-index:3;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:38px;height:38px;border:1px solid #cfd8de;border-radius:10px;background:#fff;color:#0f6a8f;font:700 20px system-ui,sans-serif;box-shadow:0 1px 4px #0002}
+#diag[data-tab=comp] .zoom{display:none}
+.flu.q{fill:#f7d4df;stroke:#a5204a}
+.flu.lk.m,.flu.lk.n{fill:#fff;stroke-width:2.5}
+.flu.lk.m{stroke:#2e9e55}.flu.lk.n{stroke:#e53935}
+.btn:disabled{opacity:.4}
+#reacv{grid-column:1/-1}
+@media (min-width:700px){.lineas{grid-template-columns:1fr 1fr}}

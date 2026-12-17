@@ -7,16 +7,19 @@ const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path cl
 
 function ejemplo() {
   const s = (n, de, a, px, py, F, T, x, vap) => ({ n, de, a, px, py, F, T, x: x || ['','','','',''], vap: !!vap });
-  return { unidad:'g/h', comps:['Agua','Grasa','Proteína','Lactosa','Vinagre'], id:4,
+  return { unidad:'g/h', comps:['Agua','Grasa','Proteína','Lactosa','Vinagre'], id:4, reac:[], ener:[],
     bloques:[{id:1,n:'Calentador',t:'cal',x:195,y:150},{id:2,n:'Enfriador',t:'mez',x:195,y:310},{id:3,n:'Separador',t:'sep',x:195,y:470}],
     corr:[s('Leche fría',0,1,80,40,'934.4','35',['0.88','0.04','0.035','0.045','0']), s('Vapor de agua',1,0,310,230,'20','85',['1','0','0','0','0'],1),
-      s('Corriente 4',1,2,100,230,'','85'), s('Vinagre',0,2,65,310,'28','25',['0','0','0','0','1']), s('Corriente 5',2,3,265,390,'','25'),
+      s('Corriente 4',1,2,195,230,'','85'), s('Vinagre',0,2,65,310,'28','25',['0','0','0','0','1']), s('Corriente 5',2,3,195,390,'','25'),
       s('Suero',3,0,95,580,'','25',['','0.0177','','','']), s('Queso crema',3,0,295,580,'','25',['0.62','0.2','0.14','0.035','0.005'])] };
 }
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
-D = D || ejemplo();
+D = D || ejemplo(); D.reac = D.reac || []; D.ener = D.ener || [];
 const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} };
 let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 }, pest = 'comp', fam = 'Todas', busca = '', ventana = null;
+let vista = null, hist = [], bor = {}, pan = null, pinch = null;
+const toques = new Map();
+const snap = () => { hist.push(JSON.stringify(D)); if (hist.length > 30) hist.shift(); };
 
 /* ---------- cálculo ---------- */
 function gauss(M, n) {
@@ -29,7 +32,8 @@ function gauss(M, n) {
   return M.map((f, i) => f[n] / f[i]);
 }
 function resolver() {
-  const nc = D.comps.length, z = [], ecs = [], nombres = [];
+  const nc = D.comps.length, z = [], ecs = [], nombres = [], exts = [];
+  const reacs = (D.reac || []).filter(r => Object.keys(r.nu).every(c => D.comps.includes(c)));
   if (!D.corr.length || !nc) throw new Error('Agrega componentes y corrientes.');
   const esc0 = Math.max(1, ...D.corr.map(s => num(s.F) || 0));
   const v = (valor, g, donde) => { if (vacio(valor)) { const i = z.push(g) - 1; nombres.push(donde); return q => q[i]; }
@@ -41,7 +45,13 @@ function resolver() {
     const l = D.corr.map((s, i) => [s.a === b.id ? 1 : s.de === b.id ? -1 : 0, i]).filter(o => o[0]);
     if (!l.some(o => o[0] > 0) || !l.some(o => o[0] < 0)) throw new Error(b.n + ' necesita al menos una entrada y una salida.');
     const bal = f => q => l.reduce((t, [sg, i]) => t + sg * S[i].F(q) * f(i, q), 0);
-    if (b.t === 'rea') ecs.push(bal(() => 1)); /* sin estequiometría solo se conserva la masa total */
+    if (b.t === 'rea' && !reacs.length) ecs.push(bal(() => 1)); /* sin reacciones solo se conserva la masa total */
+    else if (b.t === 'rea') {
+      /* con reacciones: balance por componente con el avance (mol/h) de cada reacción como incógnita */
+      const xis = reacs.map(r => { const f = v('', 1, 'avance'); nombres.pop(); exts.push({ n: `${r.n} en ${b.n}`, f }); return f; });
+      D.comps.forEach((c, j) => { const e = DATOS.especies.find(zz => zz.n === c);
+        ecs.push(q => bal((i, qq) => S[i].x[j](qq))(q) + (e ? reacs.reduce((t, r, k) => t + (r.nu[c] || 0) * e.pm * xis[k](q), 0) : 0)); });
+    }
     else D.comps.forEach((c, j) => ecs.push(bal((i, q) => S[i].x[j](q))));
   });
   D.corr.forEach((s, i) => {
@@ -61,7 +71,9 @@ function resolver() {
     gauss(J, q.length).forEach((d, i) => q[i] += d);
   }
   if (ecs.some(e => Math.abs(e(q)) > 1e-6 * esc0)) throw new Error('No se encontró solución: revisa los datos.');
-  return S.map(s => ({ F: s.F(q), x: s.x.map(f => f(q)) }));
+  const out = S.map(s => ({ F: s.F(q), x: s.x.map(f => f(q)) }));
+  out.ext = exts.map(o => ({ n: o.n, v: o.f(q) }));
+  return out;
 }
 /* Cp de alimentos en kJ/kg·K según el nombre del componente (valores aproximados a 25 °C) */
 const cp = n => /agua|vinagre/i.test(n) ? 4.18 : /grasa|aceite/i.test(n) ? 2.0 : /prote/i.test(n) ? 2.0 : /lactosa|az[uú]car|carbo/i.test(n) ? 1.55 : /ceniza|sal/i.test(n) ? 1.1 : 4.18;
@@ -81,20 +93,37 @@ function calor(b) {
   }
   return Q;
 }
+/* corrientes de energía: Q (kJ/h, + entra al bloque) dado por el usuario o calculado */
+const dado = e => !vacio(e.Q) && isFinite(num(e.Q));
+function qdado(b) {
+  const l = D.ener.filter(e => e.b === b.id);
+  return l.length && l.every(dado) ? l.reduce((t, e) => t + num(e.Q), 0) : null;
+}
+function qEner(e) {
+  if (dado(e)) return num(e.Q);
+  if (!R || !e.b) return null;
+  const Qt = calor(bl(e.b)); if (Qt === null) return null;
+  const mios = D.ener.filter(z => z.b === e.b);
+  return mios.filter(z => !dado(z)).length === 1 ? Qt - mios.reduce((t, z) => t + (dado(z) ? num(z.Q) : 0), 0) : null;
+}
 /* la salida toma T y P de la entrada (balance, mezclador y separador no reaccionan ni intercambian calor) */
 function propagar() {
   R.forEach((r, i) => { const c = D.corr[i]; r.T = vacio(c.T) ? null : num(c.T); r.p = !vacio(c.p) ? num(c.p) : c.de ? null : 1; });
   D.bloques.forEach(() => D.bloques.forEach(b => {
     const ent = R.filter((r, i) => D.corr[i].a === b.id), sal = R.filter((r, i) => D.corr[i].de === b.id);
     if (ent.every(r => r.p != null)) sal.forEach(r => { if (r.p == null) r.p = Math.min(...ent.map(e => e.p)); });
-    if (!['bal', 'mez', 'sep'].includes(b.t) || ent.some(r => r.T == null)) return;
+    const Qt = qdado(b);
+    if (!(['bal', 'mez', 'sep'].includes(b.t) || Qt != null && b.t !== 'rea') || ent.some(r => r.T == null)) return;
     const libres = sal.filter(r => r.T == null); if (!libres.length) return;
+    const obj = Qt ?? 0;
     let lo = Math.min(...ent.map(r => r.T)), hi = Math.max(...ent.map(r => r.T));
-    for (let k = 0; hi - lo > 1e-6 && k < 50; k++) {
-      const m = (lo + hi) / 2; libres.forEach(r => r.T = m);
-      const q = calor(b); if (q === null) return libres.forEach(r => r.T = null);
-      if (q > 0) hi = m; else lo = m;
-    }
+    if (obj === 0 && hi - lo <= 1e-6) return libres.forEach(r => r.T = lo);
+    const g = m => { libres.forEach(r => r.T = m); const q = calor(b); if (q === null) throw 0; return q - obj; };
+    try {
+      for (let k = 0; k < 12 && g(lo) > 0; k++) lo -= 50;
+      for (let k = 0; k < 30 && g(hi) < 0; k++) hi += 50;
+      for (let k = 0; hi - lo > 1e-6 && k < 60; k++) { const m = (lo + hi) / 2; if (g(m) > 0) hi = m; else lo = m; }
+    } catch (err) { return libres.forEach(r => r.T = null); }
     libres.forEach(r => r.T = +((lo + hi) / 2).toFixed(4));
   }));
 }
@@ -122,11 +151,13 @@ const P = (x, y) => ancho() ? [y * 1.5, x] : [x, y];
 const bl = id => D.bloques.find(b => b.id === id);
 function lienzo() {
   const h = ancho(); let lineas = '', tarjetas = '', minX = 0, minY = 0, maxX = h ? 900 : 390, maxY = h ? 390 : 620;
-  const linea = (a, b, fin, cls) => {
+  const ang = (o, d) => h ? (d[0] >= o[0] ? 0 : 180) : (d[1] >= o[1] ? 90 : 270);
+  /* hit = trazo transparente ancho para poder agarrar la línea con el mouse o el dedo */
+  const linea = (a, b, fin, cls, hit) => {
     let [x1, y1] = a, [x2, y2] = b;
     if (fin) { if (h && Math.abs(x2 - x1) > 30) x2 -= Math.sign(x2 - x1) * 28; else y2 -= Math.sign(y2 - y1) * 28; }
     const d = h ? `M${x1} ${y1}H${(x1 + x2) / 2}V${y2}H${x2}` : `M${x1} ${y1}V${(y1 + y2) / 2}H${x2}V${y2}`;
-    lineas += `<path class="${cls}" d="${d}" ${fin ? `marker-end="url(#p-${cls})"` : ''}/>`;
+    lineas += `<path class="${cls}" d="${d}" ${fin ? `marker-end="url(#p-${cls})"` : ''}/>${hit ? `<path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>` : ''}`;
   };
   const caja = (x, y, t, l, attr, cls) => {
     const w = 118, al = 22 + 14 * l.length;
@@ -134,15 +165,28 @@ function lienzo() {
     tarjetas += `<g ${attr} transform="translate(${x - w / 2} ${y - al / 2})"><rect class="tag" width="${w}" height="${al}" rx="7"/><text class="${cls}" x="8" y="14">${esc(t)}</text>${l.map((s, k) => `<text x="8" y="${28 + 14 * k}">${esc(s)}</text>`).join('')}</g>`;
   };
   D.corr.forEach((s, i) => {
-    const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y), k = completa(i) ? 'm' : 'n';
-    if (a && b) linea(a, b, true, k); else if (a) linea(a, pt, true, k); else if (b) linea(pt, b, true, k);
+    const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y), k = completa(i) ? 'm' : 'n', enl = a && b;
+    /* la flecha de materia queda sobre la línea: equipo → flecha → equipo */
+    lineas += `<g data-s="${i}">`;
+    if (enl) { linea(a, pt, true, k, true); linea(pt, b, true, k, true); } else if (a) linea(a, pt, true, k, true); else if (b) linea(pt, b, true, k, true);
+    lineas += '</g>';
+    const rot = b ? ang(pt, b) : a ? ang(a, pt) : 0, der = !h && (a || b);
     const [x, y] = pt, l = etiquetas(i);
-    minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + 70); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 28 + 13 * l.length);
-    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="t${k}" text-anchor="middle" y="23">${esc(s.n)}</text>${l.map((t, j) => `<text text-anchor="middle" y="${36 + 13 * j}">${esc(t)}</text>`).join('')}</g>`;
+    minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 28 + 13 * l.length);
+    const nm = `<text class="t${k}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(s.n)}</text>`;
+    const ls = l.map((t, j) => `<text ${der ? `x="26" y="${11 + 13 * j}"` : `text-anchor="middle" y="${36 + 13 * j}"`}>${esc(t)}</text>`).join('');
+    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${nm}${ls}</g>`;
+  });
+  D.ener.forEach((e, i) => {
+    const pt = P(e.px, e.py), b = e.b && bl(e.b), bp = b && P(b.x, b.y), Q = qEner(e), sale = Q != null && Q < 0, [x, y] = pt, der = !h && bp;
+    if (bp) { lineas += `<g data-e="${i}">`; if (sale) linea(bp, pt, true, 'q', true); else linea(pt, bp, true, 'q', true); lineas += '</g>'; }
+    const rot = !bp ? 0 : sale ? ang(bp, pt) : ang(pt, bp);
+    minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 50);
+    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu q" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="tq" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text></g>`;
   });
   D.bloques.forEach(b => {
     const [x, y] = P(b.x, b.y), Q = R && calor(b);
-    if (Q && Math.abs(Q) > .05) {
+    if (Q && Math.abs(Q) > .05 && !D.ener.some(e => e.b === b.id)) {
       const q = h ? [x, y + 110] : [x - 130, y];
       linea(q, [x, y], false, 'q'); caja(q[0], q[1], Q > 0 ? 'Q entra' : 'Q sale', [Math.abs(Q).toFixed(1) + ' kJ/h'], '', 'tq');
     }
@@ -150,16 +194,19 @@ function lienzo() {
     tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/><text class="nom" x="34" y="-14">${esc(b.n)}</text></g>`;
   });
   const flecha = (c, col) => `<marker id="p-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
-  if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
-  $('#lz').innerHTML = `<defs>${flecha('m', '#157a45')}${flecha('n', '#c62828')}</defs>${lineas}${tarjetas}`;
+  /* con zoom o desplazamiento manual la vista se conserva; si no, se ajusta al contenido */
+  if (vista) $('#lz').setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
+  else if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+  $('#lz').innerHTML = `<defs>${flecha('m', '#157a45')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}</defs>${lineas}${tarjetas}`;
 }
 const aviso = t => $('#dsub').textContent = t;
 function pintar() {
   lienzo();
   $('[data-d=unir]').classList.toggle('on', modo === 'unir');
   $('[data-d=borrar]').classList.toggle('on', modo === 'borrar');
+  $('[data-d=deshacer]').disabled = !hist.length;
   mensajes();
-  aviso(modo === 'unir' ? 'Arrastra desde una corriente o bloque hasta su destino' : modo === 'borrar' ? 'Toca lo que quieres borrar' : R ? 'Resuelto' : 'Arrastra para mover · doble clic para abrir');
+  aviso(modo === 'unir' ? 'Arrastra desde una corriente o bloque hasta su destino' : modo === 'borrar' ? 'Toca lo que quieres borrar' : R ? 'Resuelto' : 'Arrastra para mover · doble clic para abrir · rueda = zoom');
 }
 function mensajes() {
   const m = [];
@@ -171,13 +218,15 @@ function mensajes() {
     if (!c.a && !c.de) m.push(`Corriente ${c.n}: sin conectar`);
     else if (!R && D.comps.some((z, j) => vacio(c.x[j]))) m.push(`Corriente ${c.n}: composiciones desconocidas`);
   });
+  D.ener.forEach(e => { if (!e.b) m.push(`Energía ${e.n}: sin conectar`); });
   $('#msgs').innerHTML = m.map(esc).join('<br>') || (R ? 'Resuelto' : 'Datos conectados: presiona Simular');
 }
 function cambio() { R = null; guardar(); pintar(); }
 
 /* ---------- hojas ---------- */
 const hoja = h => { $('#hoja').innerHTML = `<div class="panel"><button class="x cerrar" data-d="cerrar">×</button>${h}</div>`; $('#hoja').hidden = false; };
-const cerrar = () => { $('#hoja').hidden = true; cambio(); };
+/* consultar una hoja NO invalida la simulación: cada edición que cambia datos ya hace R = null */
+const cerrar = () => { $('#hoja').hidden = true; guardar(); pintar(); };
 const campo = (t, k, v, ph = '') => `<label class="campo">${t}<input data-f="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
 function hojaBloque(b, nota = '', bien = false) {
   const columna = (k, titulo) => {
@@ -232,6 +281,16 @@ function hojaCorriente(s, tab = 'cond') {
     R = null; guardar(); $('#est').innerHTML = estado(); if ($('#molar')) $('#molar').textContent = textoMolar();
   };
 }
+function hojaEnergia(s) {
+  const i = D.ener.indexOf(s), Qc = qEner(s);
+  hoja(`<h2>Corriente de energía: ${esc(s.n)}</h2>${campo('Nombre', 'n', s.n)}
+  <label class="campo">Calor Q (kJ/h)<input data-f="Q" class="calc" value="${esc(s.Q)}" placeholder="${vacio(s.Q) && Qc != null ? +Qc.toFixed(2) : '<vacío>'}"></label>
+  <small>Positivo: entra calor al bloque · Negativo: sale calor. Vacío: se calcula al simular.</small>
+  <label class="campo">Bloque<select data-eb="1"><option value="0">Sin conectar</option>${D.bloques.map(b => `<option value="${b.id}"${s.b === b.id ? ' selected' : ''}>${esc(b.n)}</option>`).join('')}</select></label>
+  <div class="${s.b ? 'ok' : 'warn'}">${s.b ? 'OK' : 'Sin conectar: arrástrala sobre un bloque'}</div><button class="grande" data-d="cerrar">Cerrar</button>`);
+  $('#hoja').dataset.e = i;
+  $('#hoja').oninput = e => { const k = e.target.dataset.f; if (!k) return; s[k] = e.target.value; if (k !== 'n') R = null; guardar(); };
+}
 function simular() {
   try { R = resolver(); propagar(); } catch (e) { R = null; pintar(); return e.message; }
   pintar(); return '';
@@ -242,6 +301,7 @@ function resultados() {
   const ent = D.corr.reduce((t, s, i) => t + (s.de ? 0 : R[i].F), 0), sal = D.corr.reduce((t, s, i) => t + (s.a ? 0 : R[i].F), 0);
   hoja(`<h2>Resultados</h2>${R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x > 1.000001)) ? '<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>' : `<div class="ok">✓ Balance cerrado: entra ${ent.toFixed(1)} = sale ${sal.toFixed(1)} ${D.unidad}</div>`}
   ${D.corr.map((s, i) => `<div class="card"><h3>${esc(s.n)}</h3>${fila('Flujo', R[i].F.toFixed(2) + ' ' + D.unidad)}${R[i].T == null ? '' : fila('Temperatura', +R[i].T.toFixed(2) + ' °C')}${R[i].p == null ? '' : fila('Presión', +R[i].p.toFixed(3) + ' atm')}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4))).join('')}</div>`).join('')}
+  ${R.ext && R.ext.length ? `<div class="card"><h3>Avance de reacciones</h3>${R.ext.map(o => fila(o.n, +o.v.toFixed(4) + uMol())).join('')}</div>` : ''}
   <div class="card"><h3>Energía</h3>${D.bloques.map(b => { const Q = calor(b); return fila(b.n, Q === null ? 'sin datos' : Q.toFixed(1) + ' kJ/h'); }).join('')}<small>Q positivo = se aporta calor. Alimentos con Cp aproximado.</small></div>`);
   $('#hoja').oninput = null;
 }
@@ -258,7 +318,7 @@ function familia(e) {
 }
 function ponerComps(n) {
   D.corr.forEach(s => s.x = n.map(c => s.x[D.comps.indexOf(c)] ?? ''));
-  D.comps = n; R = null; guardar(); vistaComps();
+  D.comps = n; D.reac = D.reac.filter(r => Object.keys(r.nu).every(c => n.includes(c))); R = null; guardar(); vistaComps();
 }
 const todos = () => [...ALIMENTOS.map(n => ({ n, f: '—', g: 'Alimentos' })), ...DATOS.especies.map(e => ({ n: e.n, f: e.f, g: familia(e) }))].sort((a, b) => a.n.localeCompare(b.n));
 function filas() {
@@ -272,23 +332,54 @@ function vistaComps() {
   <label class="campo">Unidad de flujo<select id="uni">${['g/h', 'kg/h'].map(u => `<option${D.unidad === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label>
   <button class="grande" data-d="tab" data-o="sim"${D.comps.length ? '' : ' disabled'}>Ir a simulación</button></div>
   <div class="card"><h3>Base de datos</h3><label class="campo">Familia<select id="fam">${grupos.map(g => `<option${g === fam ? ' selected' : ''}>${g}</option>`).join('')}</select></label>
-  <label class="campo">Buscar<input id="buscar" value="${esc(busca)}" placeholder="Nombre o fórmula"></label><div class="scroll"><table><tbody id="disp"></tbody></table></div></div>`;
-  filas();
+  <label class="campo">Buscar<input id="buscar" value="${esc(busca)}" placeholder="Nombre o fórmula"></label><div class="scroll"><table><tbody id="disp"></tbody></table></div></div>
+  <div class="card" id="reacv"></div>`;
+  filas(); vistaReac();
+}
+const eqn = r => { const t = sg => Object.entries(r.nu).filter(([, v]) => v * sg > 0).map(([c, v]) => (Math.abs(v) === 1 ? '' : Math.abs(v) + ' ') + c).join(' + '); return `${t(-1) || '…'} → ${t(1) || '…'}`; };
+const pmDe = c => DATOS.especies.find(z => z.n === c).pm;
+function vistaReac() {
+  const pm = D.comps.filter(c => DATOS.especies.some(z => z.n === c));
+  $('#reacv').innerHTML = `<h3>Reacciones (${D.reac.length})</h3>
+  ${D.reac.map((r, i) => `<div class="item"><span>${esc(r.n)}: ${esc(eqn(r))}</span><button class="x" data-d="qreac" data-o="${i}">×</button></div>`).join('') || '<small>Aún no hay reacciones. Un reactor las usa en su balance por componente.</small>'}
+  <details${D.reac.length ? '' : ' open'}><summary>Añadir reacción</summary>${pm.length ? `
+  <label class="campo">Componente<select id="rc">${pm.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+  <div class="campo"><select id="rt"><option value="-1">Reactivo</option><option value="1">Producto</option></select><input id="rn" value="1" inputmode="decimal" placeholder="Coeficiente"></div>
+  <div class="acciones"><button class="btn" data-d="rterm">+ Término</button><button class="btn" data-d="rquit">Limpiar</button></div>
+  <div class="eq">${esc(Object.keys(bor).length ? eqn({ nu: bor }) : 'Reactivos → Productos')}</div>
+  <button class="grande" data-d="rguardar">Guardar reacción</button><small id="rmsg" style="color:#a53a14"></small>`
+  : '<small>Primero agrega componentes de la base de datos (los de Alimentos no tienen masa molar).</small>'}</details>`;
+}
+function reacAccion(d, v) {
+  const msg = t => { const m = $('#rmsg'); if (m) m.textContent = t; };
+  if (d === 'rquit') bor = {};
+  if (d === 'qreac') { D.reac.splice(+v, 1); R = null; guardar(); }
+  if (d === 'rterm') { const k = num($('#rn').value); if (!(k > 0)) return msg('El coeficiente debe ser mayor que 0.'); bor[$('#rc').value] = +$('#rt').value * k; }
+  if (d === 'rguardar') {
+    const x = Object.entries(bor);
+    if (!x.some(([, k]) => k < 0) || !x.some(([, k]) => k > 0)) return msg('Agrega al menos un reactivo y un producto.');
+    const neto = x.reduce((t, [c, k]) => t + k * pmDe(c), 0), tot = x.reduce((t, [c, k]) => t + (k < 0 ? -k * pmDe(c) : 0), 0);
+    if (Math.abs(neto) > 0.005 * tot) return msg('La reacción no está balanceada (no se conserva la masa): revisa los coeficientes.');
+    let k = 1; while (D.reac.some(r => r.n === 'R' + k)) k++;
+    D.reac.push({ n: 'R' + k, nu: { ...bor } }); bor = {}; R = null; guardar();
+  }
+  vistaReac();
 }
 function pestana(p) {
   pest = p === 'sim' && !D.comps.length ? 'comp' : p;
   $('#diag').dataset.tab = pest;
   document.querySelectorAll('#diag .tab').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
-  if (pest === 'comp') { vistaComps(); aviso('1. Elige los componentes · v8'); } else pintar();
+  if (pest === 'comp') { vistaComps(); aviso('Propiedades: componentes y reacciones · v9'); } else pintar();
 }
 
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><button class="tab" data-d="tab" data-o="comp">Componentes</button><button class="tab" data-d="tab" data-o="sim">Simulación</button><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
-<div id="compv"></div><svg id="lz"></svg><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Corriente</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
-<div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><button class="tab" data-d="tab" data-o="comp">Propiedades</button><button class="tab" data-d="tab" data-o="sim">Simulación</button><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
+<div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
+<div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
 document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');
 $('#navDiag').onclick = () => { $('#diag').hidden = false; pestana('comp'); };
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
+function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; e.px = b.x + 120; e.py = b.y; return true; }
 function nuevaCorriente(de, a, px, py) { let k = 1; while (D.corr.some(s => s.n === String(k))) k++; D.corr.push({ n: String(k), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '', x: D.comps.map(() => ''), vap: false }); }
 /* bloque bajo el punto (coordenadas guardadas) */
 const cerca = (x, y, menos) => D.bloques.find(b => { const [a, c] = P(b.x, b.y), [d, e] = P(x, y); return b.id !== menos && Math.hypot(a - d, c - e) < 55; });
@@ -302,12 +393,13 @@ function conectar(s, x, y) {
   return true;
 }
 $('#diag').addEventListener('pointerdown', e => {
-  const p = e.target.closest('[data-p]'), g = e.target.closest('#lz [data-b], #lz [data-s]');
+  if (toques.size > 1) return;
+  const p = e.target.closest('[data-p]'), g = e.target.closest('#lz [data-b], #lz [data-s], #lz [data-e]');
   if (p) arr = { tipo: p.dataset.p, x: e.clientX, y: e.clientY };
   else if (g) {
     e.preventDefault();
-    const b = !!g.dataset.b, o = b ? bl(+g.dataset.b) : D.corr[g.dataset.s], [x, y] = punto(e);
-    arr = { o, b, i: +g.dataset.s, x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y };
+    const b = !!g.dataset.b, en = g.dataset.e != null, o = b ? bl(+g.dataset.b) : en ? D.ener[g.dataset.e] : D.corr[g.dataset.s], [x, y] = punto(e);
+    arr = { o, b, e: en, i: +(en ? g.dataset.e : g.dataset.s), x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y };
   }
 });
 addEventListener('pointermove', e => {
@@ -321,6 +413,7 @@ addEventListener('pointermove', e => {
   if (arr.b) {
     /* las etiquetas de sus corrientes externas acompañan al bloque */
     D.corr.forEach(s => { if ((s.a === arr.o.id && !s.de) || (s.de === arr.o.id && !s.a)) { s.px += x - arr.o.x; s.py += y - arr.o.y; } });
+    D.ener.forEach(s => { if (s.b === arr.o.id) { s.px += x - arr.o.x; s.py += y - arr.o.y; } });
     arr.o.x = x; arr.o.y = y;
   } else { arr.o.px = x; arr.o.py = y; }
   lienzo();
@@ -336,24 +429,29 @@ addEventListener('pointerup', e => {
     const n = D.bloques.length, [x, y] = (movio ? punto(e) : [195, 100 + 120 * n]).map(Math.round);
     if (a.tipo === 'flu') {
       nuevaCorriente(0, 0, x, y); const s = D.corr[D.corr.length - 1]; conectar(s, x, y);
+    } else if (a.tipo === 'ener') {
+      let k = 1; while (D.ener.some(z => z.n === 'Q' + k)) k++;
+      D.ener.push({ n: 'Q' + k, b: 0, px: x, py: y, Q: '' }); conectarE(D.ener[D.ener.length - 1], x, y);
     } else D.bloques.push({ id: D.id++, n: `${TIPOS[a.tipo][0]} ${D.id - 1}`, t: a.tipo, x, y });
     return cambio();
   }
   if (modo === 'unir') {
     const [x, y] = punto(e), [u, v] = P(x, y), destino = cerca(x, y, a.b ? a.o.id : 0);
+    if (a.e) { if (destino) { a.o.b = destino.id; a.o.px = destino.x + 120; a.o.py = destino.y; } return cambio(); }
     if (!a.b && destino) { a.o.a = destino.id; if (a.o.de === destino.id) a.o.de = 0; }
     else if (a.b && destino) { nuevaCorriente(a.o.id, destino.id, (a.o.x + destino.x) / 2 + 60, (a.o.y + destino.y) / 2); }
     else if (a.b) { const c = D.corr.find(c => { const [m, n] = P(c.px, c.py); return Math.hypot(m - u, n - v) < 40; }); if (c) { c.de = a.o.id; if (c.a === a.o.id) c.a = 0; } }
     return cambio();
   }
-  if (a.movio) { if (!a.b && conectar(a.o, ...a.fin)) return cambio(); guardar(); return lienzo(); }
+  if (a.movio) { if (!a.b && !a.e && conectar(a.o, ...a.fin)) return cambio(); if (a.e && !a.o.b && conectarE(a.o, ...a.fin)) return cambio(); guardar(); return lienzo(); }
   if (modo === 'borrar') {
-    if (a.b) { D.bloques = D.bloques.filter(b => b !== a.o); D.corr = D.corr.filter(s => s.de !== a.o.id && s.a !== a.o.id); } else D.corr.splice(a.i, 1);
+    snap();
+    if (a.b) { D.bloques = D.bloques.filter(b => b !== a.o); D.corr = D.corr.filter(s => s.de !== a.o.id && s.a !== a.o.id); D.ener = D.ener.filter(z => z.b !== a.o.id); } else if (a.e) D.ener.splice(a.i, 1); else D.corr.splice(a.i, 1);
     return cambio();
   }
   const doble = toque.k === a.o && Date.now() - toque.t < 450;
   toque = { k: a.o, t: Date.now() };
-  if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : hojaCorriente(a.o));
+  if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : a.e ? hojaEnergia(a.o) : hojaCorriente(a.o));
 });
 $('#diag').addEventListener('click', e => {
   const t = e.target.closest('[data-d]'); if (!t) return;
@@ -365,13 +463,17 @@ $('#diag').addEventListener('click', e => {
   if (d === 'res') resultados();
   if (d === 'todas') { const v = D.corr[$('#hoja').dataset.s].ver || { F: true }; D.corr.forEach(c => c.ver = { ...v }); guardar(); pintar(); }
   if (d === 'borrar' || d === 'unir') { modo = modo === d ? '' : d; origen = 0; pintar(); }
-  if (d === 'tipo') { if (b.n === `${TIPOS[b.t][0]} ${b.id}`) b.n = `${TIPOS[v][0]} ${b.id}`; b.t = v; hojaBloque(b); }
+  if (d === 'tipo') { if (b.n === `${TIPOS[b.t][0]} ${b.id}`) b.n = `${TIPOS[v][0]} ${b.id}`; b.t = v; R = null; hojaBloque(b); }
   if (d === 'corr') hojaCorriente(D.corr[v]);
-  if (d === 'desc') { const s = D.corr[$('#hoja').dataset.s]; s.k = s.de && !s.a ? 'sal' : 'ent'; s.de = s.a = 0; cerrar(); }
+  if (d === 'desc') { const s = D.corr[$('#hoja').dataset.s]; snap(); s.k = s.de && !s.a ? 'sal' : 'ent'; s.de = s.a = 0; R = null; cerrar(); }
   if (d === 'ws') hojaCorriente(D.corr[$('#hoja').dataset.s], v);
-  if (d === 'soltar') { const [k, i] = v.split(':'); D.corr[i][k === 'ent' ? 'a' : 'de'] = 0; cambio(); hojaBloque(b); }
-  if (d === 'ej' && confirm('¿Reemplazar tu diagrama por el ejemplo?')) { D = ejemplo(); cambio(); }
-  if (d === 'nuevo' && confirm('¿Borrar todo el diagrama?')) { D = { unidad: D.unidad, comps: D.comps, id: 1, bloques: [], corr: [] }; cambio(); }
+  if (d === 'soltar') { const [k, i] = v.split(':'); snap(); D.corr[i][k === 'ent' ? 'a' : 'de'] = 0; cambio(); hojaBloque(b); }
+  if (d === 'ej' && confirm('¿Reemplazar tu diagrama por el ejemplo?')) { snap(); D = ejemplo(); vista = null; cambio(); }
+  if (d === 'nuevo' && confirm('¿Borrar todo el diagrama?')) { snap(); D = { unidad: D.unidad, comps: D.comps, id: 1, bloques: [], corr: [], reac: D.reac, ener: [] }; vista = null; cambio(); }
+  if (d === 'deshacer') { if (!hist.length) return; D = JSON.parse(hist.pop()); R = null; cambio(); }
+  if (d === 'zmas' || d === 'zmenos') { const r = $('#lz').getBoundingClientRect(); zoom(r.left + r.width / 2, r.top + r.height / 2, d === 'zmas' ? .8 : 1.25); }
+  if (d === 'zfit') { vista = null; lienzo(); }
+  if (['rterm', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
   if (d === 'tab') pestana(v);
   if (d === 'add') ponerComps([...D.comps, v]);
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
@@ -381,6 +483,7 @@ $('#diag').addEventListener('change', e => {
   e.stopPropagation();
   const k = e.target.dataset.con;
   if (k) asignar(bl(+$('#hoja').dataset.b), k, e.target.value.trim());
+  if (e.target.dataset.eb) { const s = D.ener[$('#hoja').dataset.e]; s.b = +e.target.value; const b = bl(s.b); if (b) { s.px = b.x + 120; s.py = b.y; } R = null; guardar(); hojaEnergia(s); }
   if (e.target.id === 'fam') { fam = e.target.value; filas(); }
   if (e.target.id === 'uni') { D.unidad = e.target.value; R = null; guardar(); }
 });
@@ -390,6 +493,43 @@ $('#diag').addEventListener('contextmenu', e => {
   const g = e.target.closest('#lz [data-s]'); if (!g) return;
   e.preventDefault(); arr = null; hojaCorriente(D.corr[g.dataset.s], 'ver');
 });
+/* ---------- zoom y desplazamiento de la pantalla ---------- */
+function visible() {
+  const sv = $('#lz'), m = sv.getScreenCTM().inverse(), r = sv.getBoundingClientRect();
+  const a = new DOMPoint(r.left, r.top).matrixTransform(m), b = new DOMPoint(r.right, r.bottom).matrixTransform(m);
+  return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+}
+function zoom(cx, cy, f) {
+  const v = vista || visible(), r = $('#lz').getBoundingClientRect();
+  f = Math.min(Math.max(v.w * f, 40), 8000) / v.w;
+  const px = v.x + (cx - r.left) / r.width * v.w, py = v.y + (cy - r.top) / r.height * v.h;
+  vista = { x: px - (px - v.x) * f, y: py - (py - v.y) * f, w: v.w * f, h: v.h * f };
+  $('#lz').setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
+}
+$('#lz').addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom(e.clientX, e.clientY, Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? .01 : .0025)));
+}, { passive: false });
+$('#lz').addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') { if (e.button !== 0) return; toques.clear(); }
+  toques.set(e.pointerId, [e.clientX, e.clientY]);
+  if (toques.size === 2) { arr = null; pan = null; const [a, b] = [...toques.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; }
+  else if (toques.size === 1 && e.target === $('#lz')) pan = { x: e.clientX, y: e.clientY, v: { ...(vista || visible()) } };
+});
+addEventListener('pointermove', e => {
+  if (!toques.has(e.pointerId)) return;
+  toques.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && toques.size >= 2) {
+    const [a, b] = [...toques.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+    zoom((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch.d / d); pinch.d = d;
+  } else if (pan) {
+    const r = $('#lz').getBoundingClientRect(), k = pan.v.w / r.width;
+    vista = { x: pan.v.x - (e.clientX - pan.x) * k, y: pan.v.y - (e.clientY - pan.y) * k, w: pan.v.w, h: pan.v.h };
+    $('#lz').setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
+  }
+});
+const sueltaToque = e => { toques.delete(e.pointerId); if (toques.size < 2) pinch = null; if (!toques.size) pan = null; };
+addEventListener('pointerup', sueltaToque); addEventListener('pointercancel', sueltaToque);
 /* la paleta se mueve desde su barra de título */
 $('#diag').addEventListener('pointerdown', e => {
   if (!e.target.closest('.asa') || innerWidth < 700) return;
@@ -402,6 +542,7 @@ addEventListener('pointermove', e => {
   ventana.f.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - ventana.y)) + 'px';
 });
 addEventListener('pointerup', () => ventana = null);
-addEventListener('resize', () => { if (!$('#diag').hidden && pest === 'sim') lienzo(); });
+let eraAncho = ancho();
+addEventListener('resize', () => { if (ancho() !== eraAncho) { eraAncho = ancho(); vista = null; } if (!$('#diag').hidden && pest === 'sim') lienzo(); });
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
 })();
