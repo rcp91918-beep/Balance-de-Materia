@@ -8,6 +8,8 @@ const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path cl
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
 /* quien abre por primera vez empieza en blanco */
 D = D || { unidad:'g/h', comps:[], id:1, bloques:[], corr:[], reac:[], ener:[] }; D.reac = D.reac || []; D.ener = D.ener || []; D.trenes = (D.trenes || []).filter(t => t.sol);
+/* trabajo guardado por versiones anteriores: se considera una simulación abierta */
+if (!D.nombre && (D.comps.length || D.bloques.length)) { D.nombre = 'Simulación sin título'; if (!D.modelo) D.modelo = 'ideal'; }
 D.trenes.forEach(t => { if (t.sol === 'manual') { t.sol = 'otra'; t.epe = 'valor'; } else if (t.sol === 'no') { t.sol = 'otra'; t.epe = 'cero'; } });
 /* internamente: T en °C, p en atm, F en g/h y N (flujo molar) en mol/h */
 if (D.unidad === 'kg/h') { D.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); D.unidad = 'g/h'; }
@@ -24,7 +26,7 @@ const red = v => String(+(+v).toPrecision(6));
 const dec4 = v => vacio(v) || !isFinite(num(v)) ? v : String(+num(v).toFixed(4));
 /* si las fracciones escritas ya suman 1, las vacías valen 0 */
 const comp = s => { const x = D.comps.map((c, j) => s.x[j]), t = x.reduce((a, v) => a + (Number(String(v ?? '').replace(',', '.')) || 0), 0); return Math.abs(t - 1) <= 1e-3 ? x.map(v => v === '' || v == null ? '0' : v) : x; };
-const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} };
+const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} estado(); };
 let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 }, pest = 'comp', fam = 'Todas', busca = '', ventana = null;
 let vista = null, hist = [], bor = {}, pan = null, pinch = null;
 const toques = new Map();
@@ -661,7 +663,7 @@ function pintar() {
   lienzo();
   $('[data-d=unir]').classList.toggle('on', modo === 'unir');
   $('[data-d=borrar]').classList.toggle('on', modo === 'borrar');
-  $('[data-d=deshacer]').disabled = !hist.length;
+  document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = !D.nombre || !hist.length);
   mensajes();
   aviso(modo === 'unir' ? 'Arrastra desde una corriente o bloque hasta su destino' : modo === 'borrar' ? 'Toca lo que quieres borrar' : R ? 'Resuelto' : 'Arrastra para mover · doble clic para abrir · rueda = zoom');
 }
@@ -905,7 +907,7 @@ function filas() {
 }
 function vistaComps() {
   const l = todos(), grupos = ['Todas', ...new Set(l.map(c => c.g))];
-  $('#compv').innerHTML = `<div class="card"><h3>Modelo termodinámico</h3><select id="modelo" style="width:100%">${[['sin', 'Sin modelo (solo entalpías de la base)'], ['ideal', 'Ideal (Antoine + Raoult)'], ['unifac', 'UNIFAC (líquidos no ideales: alcoholes, agua)'], ['pr', 'Peng-Robinson (gases e hidrocarburos)'], ['srk', 'Soave-Redlich-Kwong (gases e hidrocarburos)']].map(([k, t]) => `<option value="${k}"${k === (D.modelo || 'ideal') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+  $('#compv').innerHTML = `<div class="card"><h3>Modelo termodinámico</h3><select id="modelo" style="width:100%"><option value="" disabled${D.modelo ? '' : ' selected'}>Elige un modelo termodinámico…</option>${[['sin', 'Sin modelo (solo entalpías de la base)'], ['ideal', 'Ideal (Antoine + Raoult)'], ['unifac', 'UNIFAC (líquidos no ideales: alcoholes, agua)'], ['pr', 'Peng-Robinson (gases e hidrocarburos)'], ['srk', 'Soave-Redlich-Kwong (gases e hidrocarburos)']].map(([k, t]) => `<option value="${k}"${k === D.modelo ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
   <div class="card"><h3>Mi lista de componentes (${D.comps.length})</h3><div class="scroll"><table><tr><th>Componente</th><th>Grupo</th><th></th></tr>
   ${D.comps.map(n => `<tr data-comp="${esc(n)}" title="Doble clic para ver propiedades"><td>${esc(n)}</td><td>${(l.find(c => c.n === n) || {}).g || '—'}</td><td><button class="x" data-d="quitar" data-o="${esc(n)}">×</button></td></tr>`).join('') || '<tr><td colspan="3">Agrega componentes desde la base de datos.</td></tr>'}</table></div>
   <button class="grande" data-d="tab" data-o="sim"${D.comps.length ? '' : ' disabled'}>Ir a simulación</button></div>
@@ -950,26 +952,82 @@ function reacAccion(d, v) {
   }
   vistaReac();
 }
-function pestana(p) {
-  pest = p;
-  $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
-  document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
+const permitido = p => p === 'menu' || (!!D.nombre && (p === 'comp' || (D.comps.length > 0 && (p === 'reac' || (p === 'sim' && !!D.modelo)))));
+let subv = 'comp';
+function pestana(p, sub) {
+  if (!permitido(p)) p = 'menu';
+  pest = p; if (p === 'comp') subv = sub || subv || 'comp';
+  $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#diag').dataset.sub = subv; $('#side').dataset.tab = pest;
+  document.querySelectorAll('#side [data-d=tab], #topbar [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest && (pest !== 'comp' || !b.dataset.s || b.dataset.s === subv)));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes' : 'Añadir reacciones'); } else pintar();
+  estado();
+  if (pest === 'menu') aviso('');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? (subv === 'modelo' ? 'Modelo termodinámico' : 'Compuestos') : 'Reacciones'); } else pintar();
+}
+/* ---------- estado de la simulación: botones habilitados y círculos de avance ---------- */
+function estado() {
+  if (!$('#side') || !D) return;
+  const ab = !!D.nombre, nc = D.comps.length > 0, md = !!D.modelo;
+  const act = (sel, on) => document.querySelectorAll(sel).forEach(b => b.disabled = !on);
+  act('.req-ab', ab); act('.req-c', ab && nc); act('.req-s', ab && nc && md);
+  document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = !ab || !hist.length);
+  $('#bcomp .est').classList.toggle('ok', ab && nc); $('#bmod .est').classList.toggle('ok', ab && md);
+  $('#tbtitulo').textContent = D.nombre || 'TermoBalance';
+}
+/* ---------- archivos y creación de simulaciones ---------- */
+function crearSim() {
+  const hay = D.nombre && (D.comps.length || D.bloques.length);
+  hoja(`<h2>Crear simulación</h2>${hay ? `<div class="warn">Se reemplazará la simulación actual («${esc(D.nombre)}»). Guarda el archivo antes si quieres conservarla.</div>` : ''}
+  <label class="campo" style="flex-direction:column;align-items:stretch">Nombre de la simulación<input id="nomsim" type="text" maxlength="80" placeholder="Ej.: Reacción de combustión de benceno" style="width:100%"></label>
+  <button class="grande" id="crearok" data-d="crearok" disabled>Guardar</button>`);
+  const h = $('#hoja'), ok = () => $('#crearok').disabled = !$('#nomsim').value.trim();
+  h.oninput = ok; h.onkeydown = e => { if (e.key === 'Enter' && !$('#crearok').disabled) $('#crearok').click(); };
+  setTimeout(() => $('#nomsim').focus(), 50);
+}
+function crearOk() {
+  const n = $('#nomsim').value.trim(); if (!n) return;
+  D = { unidad: 'g/h', comps: [], id: 1, bloques: [], corr: [], reac: [], ener: [], trenes: [], nombre: n };
+  hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
+  $('#hoja').oninput = null; $('#hoja').onkeydown = null; cerrar(); pestana('comp', 'comp');
+}
+function guardarArchivo() {
+  if (!D.nombre) return;
+  const blob = new Blob([JSON.stringify({ app: 'TermoBalance', version: 1, datos: D })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = (D.nombre.replace(/[\\\/:*?"<>|]+/g, '').trim() || 'simulacion') + '.termo.json';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  aviso('Archivo guardado');
+}
+function abrirArchivo() {
+  const sel = document.createElement('input'); sel.type = 'file'; sel.accept = '.json,.termo,application/json';
+  sel.onchange = async () => {
+    const f = sel.files[0]; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text()), d = j && j.datos ? j.datos : j;
+      if (!d || !Array.isArray(d.comps) || !Array.isArray(d.bloques) || !Array.isArray(d.corr)) throw new Error('formato');
+      d.reac = d.reac || []; d.ener = d.ener || []; d.trenes = (d.trenes || []).filter(t => t.sol); d.id = d.id || 1; d.unidad = d.unidad || 'g/h';
+      if (d.unidad === 'kg/h') { d.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); d.unidad = 'g/h'; }
+      d.nombre = (d.nombre || f.name.replace(/\.(termo\.)?json$|\.termo$/i, '')).trim() || 'Simulación sin título';
+      if (!d.modelo && d.bloques.length) d.modelo = 'ideal';
+      D = d; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
+      guardar(); pestana(d.comps.length && d.modelo ? 'sim' : 'menu');
+    } catch (e) { hoja('<h2>Abrir archivo</h2><div class="mal">El archivo no es una simulación válida de TermoBalance.</div>'); }
+  };
+  sel.click();
 }
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><h2 id="tbtitulo"></h2><button class="ib" data-d="tema" id="btema" title="Modo día / noche"></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Hoja de cálculo</button></div></div>
 <div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos"><option value="1">1 ef.</option><option value="2">2 ef.</option><option value="3" selected>3 ef.</option></select></div></div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="resolver">▶ Simular</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
-document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" data-d="tab" data-o="comp">Añadir componentes</button><button class="pill" data-d="tab" data-o="reac">Añadir reacciones</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><button class="pill res" data-d="paleta" id="bpal"></button><button class="pill" data-d="tema" id="btema"></button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
+document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" data-d="crear">Crear Simulación</button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
-const navOrig = [...document.querySelectorAll('nav button')].filter(b => !/balance/i.test(b.textContent));
+const ETQ = { tablas: 'Tablas de vapor', psat: 'Ec. de Antoine', balance: 'Cálculo de Entalpías', fav: 'Favoritos' };
+const navOrig = ['tablas', 'psat', 'balance', 'fav'].map(v => document.querySelector(`nav button[data-v="${v}"]`)).filter(Boolean);
 /* Tablas y Psat/Tsat despliegan subbotones; otro clic los esconde */
 $('#ext').innerHTML = navOrig.map((b, i) => {
   const l = window.App && App.lista(b.dataset.v);
-  if (!l) return `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`;
-  return `<button class="pill ext" data-x="${i}" aria-expanded="false">${b.innerHTML}<span class="flecha">▸</span></button><div class="subm" hidden>${l.map(([id, t]) => `<button class="pill ext subop" data-x="${i}" data-id="${esc(id)}">${esc(t)}</button>`).join('')}</div>`;
+  if (!l) return `<button class="pill ext" data-x="${i}">${ETQ[b.dataset.v] || b.textContent}</button>`;
+  return `<button class="pill ext" data-x="${i}" aria-expanded="false">${ETQ[b.dataset.v] || b.textContent}<span class="flecha">▸</span></button><div class="subm" hidden>${l.map(([id, t]) => `<button class="pill ext subop" data-x="${i}" data-id="${esc(id)}">${esc(t)}</button>`).join('')}</div>`;
 }).join('');
 const enLienzo = e => new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse());
 const punto = e => { const p = enLienzo(e); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
@@ -1049,7 +1107,7 @@ addEventListener('pointerup', e => {
     else D.bloques.push({ id: D.id++, n: `${TIPOS[a.tipo][0]} ${D.id - 1}`, t: a.tipo, x, y });
     return cambio();
   }
-  if (a.etq && a.movio) { guardar(); $('[data-d=deshacer]').disabled = false; return; }
+  if (a.etq && a.movio) { guardar(); document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = false); return; }
   if (modo === 'unir' && a.o.tren) return lienzo();
   if (modo === 'unir') {
     const [x, y] = punto(e), [u, v] = P(x, y), destino = cerca(x, y, a.b ? a.o.id : 0);
@@ -1105,13 +1163,17 @@ const clic = e => {
   if (d === 'zmas' || d === 'zmenos') { const r = $('#lz').getBoundingClientRect(); zoom(r.left + r.width / 2, r.top + r.height / 2, d === 'zmas' ? .8 : 1.25); }
   if (d === 'zfit') { vista = null; lienzo(); verZoom(); }
   if (['rdel', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
-  if (d === 'tab') pestana(v);
+  if (d === 'tab') pestana(v, t.dataset.s);
+  if (d === 'guardarf') guardarArchivo();
+  if (d === 'abrirf') abrirArchivo();
+  if (d === 'crear') crearSim();
+  if (d === 'crearok') crearOk();
   if (d === 'add') ponerComps([...D.comps, v]);
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
 };
 $('#diag').addEventListener('click', clic); $('#side').addEventListener('click', clic);
 $('#compv').addEventListener('dblclick', e => { const f = e.target.closest('[data-comp]'); if (f && !e.target.closest('button')) hojaComponente(f.dataset.comp); });
-$('#diag').addEventListener('change', e => { if (e.target.id === 'modelo') { D.modelo = e.target.value; R = null; guardar(); } });
+$('#diag').addEventListener('change', e => { if (e.target.id === 'modelo' && e.target.value) { D.modelo = e.target.value; R = null; guardar(); } });
 ['click', 'input', 'change'].forEach(t => $('#diag').addEventListener(t, semaforo));
 /* los desplegables no deben llegar a app.js */
 $('#diag').addEventListener('change', e => {
@@ -1225,9 +1287,10 @@ const anotar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let sinPaleta = leer('ent_paleta') === 'no', noche = leer('ent_tema') === 'noche';
 function aspecto() {
   $('#diag').classList.toggle('sinpal', sinPaleta); document.documentElement.dataset.tema = noche ? 'noche' : 'dia';
-  $('#bpal').textContent = sinPaleta ? 'Mostrar paleta' : 'Ocultar paleta'; $('#btema').textContent = noche ? '☀ Modo día' : '☾ Modo noche';
+  $('#bpal').textContent = sinPaleta ? 'Mostrar paleta' : 'Ocultar paleta'; $('#btema').textContent = noche ? '☾' : '☀';
 }
 aspecto();
+estado();
 pestana('menu');
 /* el menú abre desplegado; el logo se muestra un momento al entrar; la versión queda siempre abajo */
 $('#side').classList.add('ab');
@@ -1237,8 +1300,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.0</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.1</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.2</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.2</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };

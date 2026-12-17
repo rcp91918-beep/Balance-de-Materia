@@ -273,3 +273,44 @@ header{top:20px}
 /* ---------- v3.1: letras del diagrama más grandes ---------- */
 #lz text{font-size:16px;stroke-width:4px}
 #lz .nom{font-size:17px}
+
+/* ---------- v3.2: diseño azul con barra lateral y barra superior ---------- */
+:root{--az:#165f84;--azb:#4a90de;--azbo:#0b3b66;--tb:100px}
+:root[data-tema=noche]{--az:#0d3447;--azb:#2f64a8;--azbo:#081e2c}
+header{background:var(--az)!important;color:#fff}
+#side{background:var(--az);color:#fff;border-right:0;gap:10px;padding-left:14px;padding-right:14px}
+#side .pill{background:var(--azb)!important;color:#fff!important;border:2px solid var(--azbo)!important;border-radius:12px;text-align:center;font-size:17px;font-weight:500;line-height:1.2;padding:10px 8px;position:relative}
+#side .pill.on{background:#2a6fc0!important;box-shadow:inset 0 0 0 2px #fff}
+#side .pill:disabled{opacity:.4}
+#side .pill:has(.est){padding:10px 34px}
+#side p{color:#fff}
+#bocultar{background:var(--azb);color:#fff;border-color:var(--azbo)}
+.est{position:absolute;right:9px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:50%;border:2px solid #fff;background:transparent;box-sizing:border-box}
+.est.ok{background:#22c55e;border-color:#22c55e}
+.est{display:flex;align-items:center;justify-content:center}.est.ok::after{content:"✓";color:#fff;font:700 13px/1 system-ui,sans-serif}
+#burger{background:var(--az)}
+#diag{padding-top:var(--tb)}
+#topbar{position:absolute;top:0;left:0;right:0;height:var(--tb);background:var(--az);color:#fff;z-index:4;padding:6px 12px 8px;display:flex;flex-direction:column;gap:6px}
+.tb1{display:flex;align-items:center;gap:6px;height:44px}
+.tb1 .ib{background:none!important;border:0;color:#fff;width:44px;height:44px;padding:8px;font-size:30px;line-height:1;flex:none}
+.tb1 .ib svg{width:100%;height:100%;stroke:#fff;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tb1 .ib:disabled{opacity:.4}
+#btema{margin-left:auto}
+#tbtitulo{flex:1;text-align:center;font:italic 400 22px system-ui,sans-serif;text-transform:none;margin:0;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.tb2{display:flex;gap:10px;justify-content:center}
+.tabb{flex:1;max-width:230px;border:2px solid var(--azbo)!important;border-radius:10px;background:var(--azb)!important;color:#fff!important;font-size:17px;padding:8px 6px}
+.tabb.on{background:var(--azbo)!important}
+.tabb:disabled{opacity:.4}
+.tabb[data-d=resolver]{background:#facc15!important;color:#1f2937!important}
+.tabb[data-d=resolver].listo{background:#16a34a!important;color:#fff!important}
+#diag:not([data-tab=sim]) .solo-sim{visibility:hidden}
+body.sinmenu #topbar,#topbar{padding-left:12px}
+body.sinmenu #topbar{padding-left:62px}
+@media (max-width:699px){#topbar{padding-left:62px}.tabb{font-size:13px;padding:8px 2px}#tbtitulo{font-size:17px}}
+.zoom{top:calc(var(--tb) + 10px)!important}
+@media (min-width:700px){#diag footer{top:calc(var(--tb) + 12px)!important;max-height:calc(100% - var(--tb) - 24px)!important}}
+@media (max-height:520px){:root{--tb:84px}.tb1{height:34px}.tb1 .ib{width:34px;height:34px;padding:5px}#tbtitulo{font-size:18px}.tabb{padding:5px 4px;font-size:15px}}
+/* Compuestos y Modelo termodinámico se ven por separado */
+#diag[data-tab=comp][data-sub=comp] #compv>.card:has(#modelo){display:none}
+#diag[data-tab=comp][data-sub=modelo] #compv>.card:not(:has(#modelo)){display:none}
+#inicio .ini{font-size:15px}
