@@ -206,3 +206,7 @@ body.sinmenu .zoom{top:56px;left:10px}
 #diag[data-tab=menu]{background:#fff}
 #diag[data-tab=menu] #inicio{display:none}
 @media (min-width:700px) and (max-height:520px){#side{padding-top:6px;gap:6px}}
+
+/* ---------- v24: botón Simular amarillo / verde ---------- */
+#side .pill[data-d=resolver],#diag .acciones [data-d=resolver]{background:#facc15!important;color:#1f2937!important}
+#side .pill[data-d=resolver].listo,#diag .acciones [data-d=resolver].listo{background:#15803d!important;color:#fff!important}

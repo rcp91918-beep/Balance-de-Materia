@@ -5,16 +5,8 @@ const $ = s => document.querySelector(s), num = v => Number(String(v).replace(',
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
 const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path class="ic" d="${TIPOS[t][1]}"/></svg>`;
 
-function ejemplo() {
-  const s = (n, de, a, px, py, F, T, x, vap) => ({ n, de, a, px, py, F, T, x: x || ['','','','',''], vap: !!vap });
-  return { unidad:'g/h', comps:['Agua','Grasa','Proteína','Lactosa','Vinagre'], id:4, reac:[], ener:[],
-    bloques:[{id:1,n:'Calentador',t:'cal',x:195,y:150},{id:2,n:'Enfriador',t:'mez',x:195,y:310},{id:3,n:'Separador',t:'sep',x:195,y:470}],
-    corr:[s('Leche fría',0,1,80,40,'934.4','35',['0.88','0.04','0.035','0.045','0']), s('Vapor de agua',1,0,310,230,'20','85',['1','0','0','0','0'],1),
-      s('Corriente 4',1,2,195,230,'','85'), s('Vinagre',0,2,65,310,'28','25',['0','0','0','0','1']), s('Corriente 5',2,3,195,390,'','25'),
-      s('Suero',3,0,95,580,'','25',['','0.0177','','','']), s('Queso crema',3,0,295,580,'','25',['0.62','0.2','0.14','0.035','0.005'])] };
-}
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
-/* quien abre por primera vez empieza en blanco; el ejemplo queda en su botón */
+/* quien abre por primera vez empieza en blanco */
 D = D || { unidad:'g/h', comps:[], id:1, bloques:[], corr:[], reac:[], ener:[] }; D.reac = D.reac || []; D.ener = D.ener || [];
 /* internamente: T en °C, p en atm, F en g/h y N (flujo molar) en mol/h */
 if (D.unidad === 'kg/h') { D.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); D.unidad = 'g/h'; }
@@ -282,7 +274,14 @@ function lienzo() {
   $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}</defs>${lineas}${tarjetas}`;
 }
 const aviso = t => $('#dsub').textContent = t;
+/* Simular: amarillo sin simular, verde solo si la simulación salió bien */
+const invalido = () => R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x > 1.000001));
+function semaforo() {
+  const listo = !!R && R.length > 0 && !invalido();
+  document.querySelectorAll('[data-d=resolver]').forEach(b => b.classList.toggle('listo', listo));
+}
 function pintar() {
+  semaforo();
   lienzo();
   $('[data-d=unir]').classList.toggle('on', modo === 'unir');
   $('[data-d=borrar]').classList.toggle('on', modo === 'borrar');
@@ -514,13 +513,13 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v23');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v23' : 'Añadir reacciones · v23'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v24');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v24' : 'Añadir reacciones · v24'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
 <div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
-<div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
+<div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="resolver">▶ Simular</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
 document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" data-d="tab" data-o="comp">Añadir componentes</button><button class="pill" data-d="tab" data-o="reac">Añadir reacciones</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><button class="pill res" data-d="paleta" id="bpal"></button><button class="pill" data-d="tema" id="btema"></button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const navOrig = [...document.querySelectorAll('nav button')].filter(b => !/balance/i.test(b.textContent));
@@ -618,7 +617,7 @@ const clic = e => {
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
-  if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else aviso('Simulado'); }
+  if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else if (invalido()) hoja('<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>'); else aviso('Simulado'); }
   if (d === 'simbloque') { const e = simular(); hojaBloque(b, e || 'Simulado correctamente', !e); }
   if (d === 'res') resultados();
   if (d === 'paleta') { sinPaleta = !sinPaleta; anotar('ent_paleta', sinPaleta ? 'no' : 'si'); aspecto(); }
@@ -634,8 +633,6 @@ const clic = e => {
   if (d === 'desc') { const s = D.corr[$('#hoja').dataset.s]; snap(); s.k = s.de && !s.a ? 'sal' : 'ent'; s.de = s.a = 0; R = null; cerrar(); }
   if (d === 'ws') hojaCorriente(D.corr[$('#hoja').dataset.s], v);
   if (d === 'soltar') { const [k, i] = v.split(':'); snap(); D.corr[i][k === 'ent' ? 'a' : 'de'] = 0; cambio(); hojaBloque(b); }
-  if (d === 'ej' && confirm('¿Reemplazar tu diagrama por el ejemplo?')) { snap(); D = ejemplo(); vista = null; cambio(); }
-  if (d === 'nuevo' && confirm('¿Borrar todo el diagrama?')) { snap(); D = { unidad: D.unidad, comps: D.comps, id: 1, bloques: [], corr: [], reac: D.reac, ener: [] }; vista = null; cambio(); }
   if (d === 'deshacer') { if (!hist.length) return; D = JSON.parse(hist.pop()); R = null; cambio(); }
   if (d === 'zmas' || d === 'zmenos') { const r = $('#lz').getBoundingClientRect(); zoom(r.left + r.width / 2, r.top + r.height / 2, d === 'zmas' ? .8 : 1.25); }
   if (d === 'zfit') { vista = null; lienzo(); }
@@ -645,6 +642,7 @@ const clic = e => {
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
 };
 $('#diag').addEventListener('click', clic); $('#side').addEventListener('click', clic);
+['click', 'input', 'change'].forEach(t => $('#diag').addEventListener(t, semaforo));
 /* los desplegables no deben llegar a app.js */
 $('#diag').addEventListener('change', e => {
   e.stopPropagation();
