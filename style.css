@@ -37,7 +37,7 @@ small{color:#6b7a87}
 [hidden]{display:none!important}
 #diag{position:fixed;inset:0;z-index:5;background:#eef2f5;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
 .pill{background:#fff!important;color:#0f6a8f!important;font-size:14px!important;font-weight:700;border-radius:20px;padding:8px 14px}
-#lz{width:100%;height:100%;touch-action:none;background:radial-gradient(#c6cfd7 1px,transparent 1px) 0 0/28px 28px}
+#lz{width:100%;height:100%;touch-action:none;background:none}
 #lz text{font-size:11px;fill:#16212b}#lz .tm{fill:#157a45;font-weight:700}#lz .tq{fill:#a5204a;font-weight:700}#lz .nom{font-weight:700;font-size:12px}
 #lz g{cursor:pointer}.tag{fill:#fff;stroke:#dde4e9}.blq{fill:#fff;stroke:#8a99a5;stroke-width:2}.blq.sel{stroke:#0f6a8f;stroke-width:5}
 .ic{fill:none;stroke:#0f6a8f;stroke-width:2}path.m,path.q{fill:none;stroke:#157a45;stroke-width:2}path.q{stroke:#a5204a}
@@ -348,3 +348,22 @@ body.sintop #btop svg{transform:rotate(180deg)}
 .btn,.grande{box-shadow:0 3px 0 var(--borde),0 5px 8px #0002,inset 0 1px 0 #ffffff66;transition:transform .08s,box-shadow .08s}
 .btn:not(:disabled):active,.grande:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px 0 var(--borde),inset 0 2px 3px #0003}
 .grande{background:linear-gradient(180deg,#5b6472,#4b5563 50%,#3b4350)!important}
+
+/* ---------- v3.6: aspecto como el modelo (día blanco, noche negro), sin puntos ---------- */
+#lz,#diag{background-image:none!important}
+:root[data-tema=noche] #diag[data-tab=sim],:root[data-tema=noche] #diag{--fondo:#0b111a;--lienzo:#0b111a;--panel:#131b27;--barra:#101823;--boton:#1b2636;--activo:#2b3b52;--borde:#2c3a4f;--texto:#e6edf5;--suave:#9fb0c6;--fuerte:#2c3a4f;--azul:#4aa3f0;--rojo:#f87171;color-scheme:dark}
+:root[data-tema=noche] #side{--barra:#101823;--boton:#1b2636;--activo:#2b3b52;--borde:#2c3a4f;--texto:#e6edf5;--suave:#9fb0c6;background:#101823}
+:root[data-tema=noche] #diag[data-tab=sim] .ok{background:#143324;color:#86efac}:root[data-tema=noche] #diag[data-tab=sim] .warn{background:#3b2f10;color:#fcd34d}:root[data-tema=noche] #diag[data-tab=sim] .mal{background:#3a1a14;color:#fca5a5}
+#topbar{background:var(--barra);color:var(--texto);border-bottom:1px solid var(--borde)}
+#topbar .ib{background:none!important;color:var(--texto);border:1px solid var(--borde);border-radius:8px;margin:0 2px}#topbar .ib svg{fill:none;stroke:currentColor;stroke-width:2;width:22px;height:22px}
+#topbar .ib.on{background:var(--activo)!important;box-shadow:inset 0 0 0 2px var(--azul)}#topbar .ib:disabled{opacity:.35}
+.tb1 .sep{width:1px;height:26px;background:var(--borde);margin:0 6px}#tbtitulo{flex:1;text-align:center;font-style:italic;font-weight:500}
+#luz{width:16px;height:16px;border-radius:50%;background:#9ca3af;margin:0 6px;box-shadow:0 0 6px currentColor}#luz.ok{background:#22c55e;color:#22c55e}#luz.mal{background:#ef4444;color:#ef4444}
+#side .pill{background:var(--boton)!important;color:var(--texto)!important;border:1px solid var(--borde)!important;box-shadow:none!important;text-shadow:none!important;border-radius:8px;text-align:left;transform:none!important;filter:none}
+#side .pill.on{background:var(--activo)!important;box-shadow:inset 3px 0 0 var(--azul)!important}#side .pill:disabled{opacity:.45}
+.tabb{background:var(--boton)!important;color:var(--texto)!important;border:1px solid var(--borde)!important;box-shadow:none!important;text-shadow:none!important;border-radius:8px;transform:none!important}
+.tabb.on{background:#2563eb!important;color:#fff!important;border-color:#2563eb!important}
+.tabb[data-d=resolver],.tabb[data-d=resolver].listo{background:#eab308!important;color:#1f2937!important}.tabb[data-d=resolver].listo{background:#16a34a!important;color:#fff!important}
+#estbar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:none;gap:12px;align-items:center;padding:4px 12px;font-size:13px;background:var(--barra);color:var(--texto);border-top:1px solid var(--borde)}
+#estbar b{padding:2px 10px;border-radius:6px;color:#fff;background:#16a34a}#estbar.mal b{background:#c62828}
+#diag[data-tab=sim] #estbar{display:flex}#diag[data-tab=sim] #lz{padding-bottom:30px}
