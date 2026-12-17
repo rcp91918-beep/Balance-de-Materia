@@ -116,11 +116,21 @@ function calor(b) {
     const sg = s.de === b.id ? 1 : s.a === b.id ? -1 : 0; if (!sg) continue;
     const T = R[i].T ?? T0; if (T == null) return null;
     const m = R[i].F / (D.unidad === 'g/h' ? 1000 : 1);
+    const v = ideal() ? fase(R[i], T) : null, mz = v > 0 && v < 1 ? molares(R[i].x) : null;
+    const todoVapor = v == null ? s.vap : v >= .999;
     for (const [j, c] of D.comps.entries()) {
       const x = R[i].x[j]; if (Math.abs(x) < 1e-9) continue;
-      if (T === 25 && !s.vap) continue;
+      if (T === 25 && v == null && !s.vap) continue;
       const e = DATOS.especies.find(z => z.n === c);
-      try { Q += sg * m * x * (e ? (Motor.entalpia(c, T, s.vap ? 'g' : 'auto') - Motor.entalpia(c, 25, 'auto')) * 1000 / e.pm : cp(c) * (T - 25)); }
+      const H = () => {
+        const d = prop(c);
+        if (v == null) return Motor.entalpia(c, T, s.vap ? 'g' : 'auto');
+        /* fracción de este componente que está en el vapor */
+        let f = todoVapor ? 1 : 0;
+        if (mz && d) { const K = psat(d, T) / (R[i].p ?? 1), o = mz.find(z => z.d === d); if (o) f = isFinite(K) ? v * K / (1 + v * (K - 1)) : 1; }
+        return (f > 0 ? f * Motor.entalpia(c, T, 'g') : 0) + (f < 1 ? (1 - f) * hLiq(c, T, d) : 0);
+      };
+      try { Q += sg * m * x * (e ? (H() - Motor.entalpia(c, 25, 'auto')) * 1000 / e.pm : cp(c) * (T - 25)); }
       catch (err) { return null; }
     }
   }
@@ -153,12 +163,12 @@ function qEner(e) {
 /* la salida toma T y P de la entrada (balance, mezclador y separador no reaccionan ni intercambian calor) */
 function propagar() {
   R.forEach((r, i) => { const c = D.corr[i]; r.T = vacio(c.T) ? null : num(c.T); r.p = !vacio(c.p) ? num(c.p) : c.de ? null : 1; });
-  R.forEach((r, i) => { const c = D.corr[i]; r.v0 = dato(c, 'vf'); if (r.v0 == null) { const v = flash(r.x, r.T, r.p, null).vf; if (v != null) c.vap = v >= .999; return; }
+  R.forEach((r, i) => { const c = D.corr[i]; r.v0 = ideal() ? dato(c, 'vf') : null; if (r.v0 == null) return;
     if (!(r.v0 >= 0 && r.v0 <= 1)) throw new Error(`La fracción de vapor de ${c.n} debe estar entre 0 y 1.`);
     if (!vacio(c.T) && !vacio(c.p)) throw new Error(`${c.n}: sobra un dato. Da solo dos de fracción de vapor, temperatura y presión.`);
     if (!molares(r.x)) throw new Error(`${c.n}: faltan propiedades de algún componente para usar la fracción de vapor.`);
     if (vacio(c.p) && !vacio(c.T)) r.p = null; });
-  const satura = () => R.forEach((r, i) => { if (r.v0 == null) return; Object.assign(r, flash(r.x, r.T, r.p, r.v0)); D.corr[i].vap = r.v0 >= .999; });
+  const satura = () => R.forEach((r, i) => { if (r.v0 == null) return; Object.assign(r, flash(r.x, r.T, r.p, r.v0)); });
   D.bloques.forEach(() => D.bloques.forEach(b => {
     satura();
     const ent = R.filter((r, i) => D.corr[i].a === b.id), sal = R.filter((r, i) => D.corr[i].de === b.id);
@@ -175,13 +185,19 @@ function propagar() {
       for (let k = 0; k < 30 && g(hi) < 0; k++) hi += 50;
       for (let k = 0; hi - lo > 1e-6 && k < 60; k++) { const m = (lo + hi) / 2; if (g(m) > 0) hi = m; else lo = m; }
     } catch (err) { return libres.forEach(r => r.T = null); }
-    libres.forEach(r => r.T = +((lo + hi) / 2).toFixed(4));
+    /* salto en el punto de ebullición (compuesto puro): se reparte en líquido y vapor */
+    let vx = null;
+    if (ideal()) { try {
+      const a = g(lo), va = fase(libres[0], lo), z = g(hi), vb = fase(libres[0], hi);
+      if (vb - va > .01 && z - a > 1e-3) vx = Math.max(0, Math.min(1, va - a / (z - a) * (vb - va)));
+    } catch (err) {} }
+    libres.forEach(r => { r.T = +((lo + hi) / 2).toFixed(4); if (vx != null) r.vx = vx; });
   }));
   satura();
   /* una salida en las mismas condiciones que una entrada conserva su fracción de vapor (compuesto puro saturado) */
   const igual = (a, b) => a.T != null && Math.abs(a.T - b.T) < 1e-3 && a.p === b.p && a.x.every((x, j) => Math.abs(x - b.x[j]) < 1e-6);
   R.forEach((r, i) => { const e = R.find((z, k) => D.corr[i].de && D.corr[k].a === D.corr[i].de && z.v0 != null && igual(z, r));
-    r.vf = r.v0 ?? (e ? e.v0 : flash(r.x, r.T, r.p, null).vf); if (r.vf != null) D.corr[i].vap = r.vf >= .999; });
+    r.vf = !ideal() ? null : r.v0 ?? r.vx ?? (e ? e.v0 : flash(r.x, r.T, r.p, null).vf); });
 }
 /* Σ x/PM de la corriente (NaN si falta algún dato) */
 function porPM(i) {
@@ -198,7 +214,7 @@ function etiquetas(i) {
   const val = (dato, calc) => !vacio(dato) ? dec4(dato) : calc != null ? dec4(calc) : '?';
   const en = (k, x) => x == null || x === '' || !isFinite(+x) ? '?' : dec4(conv(x, k, uni(c, k), 1));
   const t = termo(i);
-  if (v.vf) l.push([`Fracción vapor ${t.vf == null ? '?' : dec4(t.vf)}`, !vacio(c.vf)]);
+  if (v.vf && ideal()) l.push([`Fracción vapor ${t.vf == null ? '?' : dec4(t.vf)}`, !vacio(c.vf)]);
   if (v.T) l.push([`T ${en('T', !vacio(c.T) ? num(c.T) : t.T)} ${uni(c, 'T')}`, !vacio(c.T)]);
   if (v.p) l.push([`P ${en('p', !vacio(c.p) ? num(c.p) : t.p)} ${uni(c, 'p')}`, !vacio(c.p)]);
   if (v.F && (r || !vacio(c.F) || !vacio(c.N) || c.ver)) l.push([`${en('F', masa(i))} ${uni(c, 'F')}`, !vacio(c.F)]);
@@ -257,7 +273,17 @@ function flash(x, T, p, v) {
 const dato = (c, k) => vacio(c[k]) || !isFinite(num(c[k])) ? null : num(c[k]);
 function termo(i) {
   const c = D.corr[i], r = R && R[i];
-  return r ? { T: r.T, p: r.p, vf: r.vf } : flash(comp(c), dato(c, 'T'), dato(c, 'p'), dato(c, 'vf'));
+  return r ? { T: r.T, p: r.p, vf: r.vf } : !ideal() ? { T: dato(c, 'T'), p: dato(c, 'p'), vf: null } : flash(comp(c), dato(c, 'T'), dato(c, 'p'), dato(c, 'vf'));
+}
+const ideal = () => D.modelo !== 'sin';
+/* fracción de vapor de una corriente ya conocida (T y p) con el modelo ideal */
+function fase(r, T) { return r.v0 ?? r.vx ?? flash(r.x, T, r.p ?? 1, null).vf; }
+/* entalpía del líquido; sobre el punto de ebullición normal se extrapola con su último Cp */
+function hLiq(c, T, d) {
+  const h = t => Motor.entalpia(c, t, 'auto');
+  if (!d || T < d[2] - .01) return h(T);
+  if (T >= d[0]) return Motor.entalpia(c, T, 'g');
+  const a = h(d[2] - .01); return a + (a - h(d[2] - 1.01)) * (T - d[2] + .01);
 }
 /* ficha del componente (doble clic en la lista) */
 function hojaComponente(n) {
@@ -459,9 +485,9 @@ function hojaCorriente(s, tab = 'cond') {
   const suma = () => { const t = D.comps.reduce((a, c, j) => a + (num(s.x[j] ?? '') || 0), 0); return `Suma: ${red(pct ? t * 100 : t)} ${pct ? '%' : ''} (debe ser ${pct ? 100 : 1})`; };
   const xVal = j => vacio(s.x[j]) ? '' : isFinite(num(s.x[j])) ? red(num(s.x[j]) * (pct ? 100 : 1)) : s.x[j];
   const cuerpo = tab === 'ver'
-    ? `<table>${[['vf', 'Fracción de vapor'], ['T', 'Temperatura'], ['p', 'Presión'], ['F', 'Flujo másico'], ['mol', 'Flujo molar'], ['x', 'Fracciones']].map(([k, t]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${ver[k] ? 'checked' : ''}> ${t}</label></td></tr>`).join('')}</table><button class="btn" data-d="todas">Aplicar a todas las corrientes</button>`
+    ? `<table>${[...(ideal() ? [['vf', 'Fracción de vapor']] : []), ['T', 'Temperatura'], ['p', 'Presión'], ['F', 'Flujo másico'], ['mol', 'Flujo molar'], ['x', 'Fracciones']].map(([k, t]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${ver[k] ? 'checked' : ''}> ${t}</label></td></tr>`).join('')}</table><button class="btn" data-d="todas">Aplicar a todas las corrientes</button>`
     : tab === 'cond'
-    ? `<table><tr><td>Nombre</td><td><input data-f="n" value="${esc(s.n)}"></td></tr><tr><td>Fracción de vapor</td><td><input data-f="vf" inputmode="decimal" class="calc" value="${esc(s.vf ?? '')}" placeholder="${termo(i).vf == null ? '<vacío>' : dec4(termo(i).vf)}" style="width:100px"></td></tr>${fila('Temperatura', 'T')}${fila('Presión', 'p')}${fila('Flujo másico', 'F')}${fila('Flujo molar', 'N')}</table>`
+    ? `<table><tr><td>Nombre</td><td><input data-f="n" value="${esc(s.n)}"></td></tr>${ideal() ? `<tr><td>Fracción de vapor</td><td><input data-f="vf" inputmode="decimal" class="calc" value="${esc(s.vf ?? '')}" placeholder="${termo(i).vf == null ? '<vacío>' : dec4(termo(i).vf)}" style="width:100px"></td></tr>` : ''}${fila('Temperatura', 'T')}${fila('Presión', 'p')}${fila('Flujo másico', 'F')}${fila('Flujo molar', 'N')}${ideal() ? '' : `<tr><td>Fase vapor</td><td><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}></td></tr>`}</table>`
     : `<label class="campo">Fracción másica en<select data-u="x"><option value="uno"${pct ? '' : ' selected'}>Tanto por uno</option><option value="pct"${pct ? ' selected' : ''}>Porcentaje (%)</option></select></label>
       <table>${D.comps.map((c, j) => `<tr><td>${esc(c)}</td><td><input data-f="${j}" inputmode="decimal" class="calc" value="${esc(xVal(j))}" placeholder="${r ? red(r.x[j] * (pct ? 100 : 1)) : '<vacío>'}">${pct ? ' %' : ''}</td></tr>`).join('')}</table>
       <small id="suma">${suma()}</small><br><button class="btn" data-d="norm">Normalizar</button>`;
@@ -474,7 +500,8 @@ function hojaCorriente(s, tab = 'cond') {
     const k = e.target.dataset.f; if (!k) return;
     const v = e.target.value;
     R = null;
-    if (k === 'vf') s.vf = v;
+    if (k === 'vap') s.vap = e.target.checked;
+    else if (k === 'vf') s.vf = v;
     else if (/^\d+$/.test(k)) s.x[k] = pct && !vacio(v) && isFinite(num(v)) ? String(+(num(v) / 100).toPrecision(10)) : v;
     else if (k === 'n') s.n = v;
     else {
@@ -543,7 +570,8 @@ function filas() {
 }
 function vistaComps() {
   const l = todos(), grupos = ['Todas', ...new Set(l.map(c => c.g))];
-  $('#compv').innerHTML = `<div class="card"><h3>Mi lista de componentes (${D.comps.length})</h3><div class="scroll"><table><tr><th>Componente</th><th>Grupo</th><th></th></tr>
+  $('#compv').innerHTML = `<div class="card"><h3>Modelo termodinámico</h3><select id="modelo" style="width:100%">${[['sin', 'Sin modelo (solo entalpías de la base)'], ['ideal', 'Ideal (Antoine + Raoult)']].map(([k, t]) => `<option value="${k}"${(k === 'ideal') === ideal() ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+  <div class="card"><h3>Mi lista de componentes (${D.comps.length})</h3><div class="scroll"><table><tr><th>Componente</th><th>Grupo</th><th></th></tr>
   ${D.comps.map(n => `<tr data-comp="${esc(n)}" title="Doble clic para ver propiedades"><td>${esc(n)}</td><td>${(l.find(c => c.n === n) || {}).g || '—'}</td><td><button class="x" data-d="quitar" data-o="${esc(n)}">×</button></td></tr>`).join('') || '<tr><td colspan="3">Agrega componentes desde la base de datos.</td></tr>'}</table></div>
   <button class="grande" data-d="tab" data-o="sim"${D.comps.length ? '' : ' disabled'}>Ir a simulación</button></div>
   <div class="card"><h3>Base de datos</h3><label class="campo">Familia<select id="fam">${grupos.map(g => `<option${g === fam ? ' selected' : ''}>${g}</option>`).join('')}</select></label>
@@ -592,8 +620,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v27');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v27' : 'Añadir reacciones · v27'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v28');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v28' : 'Añadir reacciones · v28'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
@@ -722,6 +750,7 @@ const clic = e => {
 };
 $('#diag').addEventListener('click', clic); $('#side').addEventListener('click', clic);
 $('#compv').addEventListener('dblclick', e => { const f = e.target.closest('[data-comp]'); if (f && !e.target.closest('button')) hojaComponente(f.dataset.comp); });
+$('#diag').addEventListener('change', e => { if (e.target.id === 'modelo') { D.modelo = e.target.value; R = null; guardar(); } });
 ['click', 'input', 'change'].forEach(t => $('#diag').addEventListener(t, semaforo));
 /* los desplegables no deben llegar a app.js */
 $('#diag').addEventListener('change', e => {

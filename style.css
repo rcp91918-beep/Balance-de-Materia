@@ -224,3 +224,6 @@ input,select,.panel input,.panel select{color:var(--dato)}
 #hoja input[placeholder="<vacío>"]::placeholder,#hoja input[placeholder^="Ej"]::placeholder,#compv input#buscar::placeholder{color:var(--dato);opacity:.75}
 #lz text.dato{fill:var(--dato);font-weight:700}
 b.dato{color:var(--dato)}
+
+/* ---------- v28: modelo termodinámico arriba, a todo el ancho ---------- */
+#compv>.card:has(#modelo){grid-column:1/-1}
