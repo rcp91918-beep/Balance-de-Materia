@@ -172,11 +172,29 @@ function lienzo() {
     minX = Math.min(minX, x - 65); maxX = Math.max(maxX, x + 65); minY = Math.min(minY, y - al); maxY = Math.max(maxY, y + al);
     tarjetas += `<g ${attr} transform="translate(${x - w / 2} ${y - al / 2})"><rect class="tag" width="${w}" height="${al}" rx="7"/><text class="${cls}" x="8" y="14">${esc(t)}</text>${l.map((s, k) => `<text x="8" y="${28 + 14 * k}">${esc(s)}</text>`).join('')}</g>`;
   };
+  /* puertos: entradas por izquierda o arriba, salidas por derecha o abajo; en un mismo lado se reparten */
+  const lados = {}, puerto = new Map();
+  const reg = (b, pt, ent, key) => { const [bx, by] = P(b.x, b.y), dx = pt[0] - bx, dy = pt[1] - by;
+    const L = ent ? (dy < -28 && -dy > -dx ? 't' : 'l') : (dy > 28 && dy > dx ? 'b' : 'r');
+    (lados[b.id + L] = lados[b.id + L] || []).push({ key, L, bx, by, o: L === 'l' || L === 'r' ? dy : dx }); };
+  D.corr.forEach((s, i) => { const pt = P(s.px, s.py); if (s.a) reg(bl(s.a), pt, true, 'a' + i); if (s.de) reg(bl(s.de), pt, false, 'd' + i); });
+  D.ener.forEach((e, i) => { if (e.b) reg(bl(e.b), P(e.px, e.py), !(qEner(e) < 0), 'e' + i); });
+  Object.values(lados).forEach(l => l.sort((p, q) => p.o - q.o).forEach((p, k) => {
+    const off = (k - (l.length - 1) / 2) * Math.min(16, 40 / Math.max(1, l.length - 1)), hor = p.L === 'l' || p.L === 'r', sg = p.L === 'l' || p.L === 't' ? -1 : 1;
+    puerto.set(p.key, { hor, sg, k, q: hor ? [p.bx + sg * 28, p.by + off] : [p.bx + off, p.by + sg * 28] }); }));
+  const union = (pt, key, haciaBloque, cls) => {
+    const { hor, sg, q, k } = puerto.get(key), u = hor ? 0 : 1, v = 1 - u, ex = q[u] + sg * 22;
+    const m = (pt[u] - ex) * sg >= 0 ? (pt[u] + q[u]) / 2 + sg * k * 7 : ex;
+    const pts = [pt, [], [], q.slice()]; pts[1][u] = m; pts[1][v] = pt[v]; pts[2][u] = m; pts[2][v] = q[v];
+    if (!haciaBloque) { pts.reverse(); const f = pts[3], p = Math.abs(f[u] - pts[2][u]) > 30 ? u : v, a = f[p] - pts[2][p] || f[v] - pts[2][v]; f[p] -= Math.sign(a) * 26; }
+    const d = 'M' + pts.map(p => p.join(' ')).join('L');
+    lineas += `<path class="${cls}" d="${d}" marker-end="url(#p-${cls})"/><path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>`;
+  };
   D.corr.forEach((s, i) => {
     const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y), k = completa(i) ? 'm' : 'n', enl = a && b;
     /* la flecha de materia queda sobre la línea: equipo → flecha → equipo */
     lineas += `<g data-s="${i}">`;
-    if (enl) { linea(a, pt, true, k, true); linea(pt, b, true, k, true); } else if (a) linea(a, pt, true, k, true); else if (b) linea(pt, b, true, k, true);
+    if (a) union(pt, 'd' + i, false, k); if (b) union(pt, 'a' + i, true, k);
     lineas += '</g>';
     const rot = b ? ang(pt, b) : a ? ang(a, pt) : 0, der = !h && (a || b);
     const [x, y] = pt, l = etiquetas(i);
@@ -187,7 +205,7 @@ function lienzo() {
   });
   D.ener.forEach((e, i) => {
     const pt = P(e.px, e.py), b = e.b && bl(e.b), bp = b && P(b.x, b.y), Q = qEner(e), sale = Q != null && Q < 0, [x, y] = pt, der = !h && bp;
-    if (bp) { lineas += `<g data-e="${i}">`; if (sale) linea(bp, pt, true, 'q', true); else linea(pt, bp, true, 'q', true); lineas += '</g>'; }
+    if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, 'q'); lineas += '</g>'; }
     const rot = !bp ? 0 : sale ? ang(bp, pt) : ang(pt, bp);
     minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 50);
     tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu q" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="tq" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text></g>`;
@@ -247,6 +265,10 @@ function reacBloque(b) {
   }).join('');
   return `<div class="card"><h3>Reacciones</h3>${filas || '<small>Aún no hay reacciones creadas.</small><br>'}<button class="btn" data-d="nuevareac">+ Añadir reacción</button></div>`;
 }
+function enerBloque(b) {
+  return `<div class="col" style="min-height:0;margin-bottom:8px"><h3>Entradas de energía (opcional)</h3>${D.ener.map((e, i) => e.b === b.id ? `<div class="item"><button class="nombre" data-d="ener" data-o="${i}">${esc(e.n)}</button><button class="x" data-d="soltarE" data-o="${i}" title="Desconectar">×</button></div>` : '').join('')}
+  <input data-con="ene" list="l-ene" placeholder="<< Energía >>" autocomplete="off"><datalist id="l-ene">${D.ener.filter(e => !e.b).map(e => `<option value="${esc(e.n)}">`).join('')}</datalist></div>`;
+}
 function hojaBloque(b, nota = '', bien = false) {
   const columna = (k, titulo) => {
     const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
@@ -257,6 +279,7 @@ function hojaBloque(b, nota = '', bien = false) {
   const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
   hoja(`<h2>${TIPOS[b.t][0]}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o escribe un número o letra nuevo y presiona Enter.</small>
+  ${enerBloque(b)}
   ${reacBloque(b)}
   <div class="${!bien && (falta || nota) ? 'mal' : 'ok'}">${esc(nota || falta || 'OK')}</div>
   <details><summary>Cambiar tipo de bloque</summary><div class="tipos">${Object.keys(TIPOS).map(t => `<button data-d="tipo" data-o="${t}" class="${b.t === t ? 'on' : ''}">${icono(t)}<br>${TIPOS[t][0]}</button>`).join('')}</div></details>
@@ -273,14 +296,19 @@ function hojaBloque(b, nota = '', bien = false) {
 /* conecta una corriente existente al bloque o crea una nueva con ese nombre */
 function asignar(b, k, nombre) {
   if (!nombre) return;
+  if (k === 'ene') {
+    let e = D.ener.find(z => z.n === nombre);
+    if (e && e.b) return hojaBloque(b, `La corriente ${nombre} ya está conectada.`);
+    if (!e) { e = { n: nombre, b: 0, px: 0, py: 0, Q: '' }; D.ener.push(e); }
+    e.b = b.id; colocar(e, b, true, true); cambio(); return hojaBloque(b);
+  }
   const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
   let c = D.corr.find(c => c.n === nombre);
   if (c && (c[mio] || c[otro] === b.id)) return hojaBloque(b, `La corriente ${nombre} ya está conectada.`);
   if (!c) { nuevaCorriente(0, 0, b.x, b.y); c = D.corr[D.corr.length - 1]; c.n = nombre; }
   c[mio] = b.id;
-  const n = D.corr.filter(z => z[mio] === b.id).length - 1;
   if (c[otro]) { const o = bl(c[otro]); c.px = Math.round((o.x + b.x) / 2 + 60); c.py = Math.round((o.y + b.y) / 2); }
-  else { c.px = b.x + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 90; c.py = b.y + (k === 'ent' ? -100 : 100); }
+  else colocar(c, b, k === 'ent');
   cambio(); hojaBloque(b);
 }
 function hojaCorriente(s, tab = 'cond') {
@@ -396,8 +424,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v15');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v15' : 'Añadir reacciones · v15'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v16');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v16' : 'Añadir reacciones · v16'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
@@ -408,17 +436,27 @@ document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="M
 const navOrig = [...document.querySelectorAll('nav button')].filter(b => !/balance/i.test(b.textContent));
 $('#ext').innerHTML = navOrig.map((b, i) => `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`).join('');
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
-function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; e.px = b.x + 120; e.py = b.y; return true; }
+function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; colocar(e, b, true, true); return true; }
+/* primer lugar libre junto al bloque (en coordenadas de pantalla) */
+function colocar(c, b, ent, arriba) {
+  const [bx, by] = P(b.x, b.y), sg = ent ? -1 : 1;
+  const l = [[sg * 180, 0], [0, sg * 140], [sg * 180, sg * 110], [sg * 180, -sg * 110], [sg * 90, sg * 190], [sg * 300, sg * 60]];
+  if (arriba) l.unshift(l[1]);
+  const otros = [...D.corr, ...D.ener].filter(z => z !== c).map(z => P(z.px, z.py));
+  const [dx, dy] = l.find(([x, y]) => !otros.some(([u, v]) => Math.abs(u - bx - x) < 100 && Math.abs(v - by - y) < 90)) || l[0];
+  const X = bx + dx, Y = by + dy, q = ancho() ? [Y, X / 1.5] : [X, Y];
+  c.px = Math.round(q[0]); c.py = Math.round(q[1]);
+}
 function nuevaCorriente(de, a, px, py) { let k = 1; while (D.corr.some(s => s.n === String(k))) k++; D.corr.push({ n: String(k), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '', x: D.comps.map(() => ''), vap: false }); }
 /* bloque bajo el punto (coordenadas guardadas) */
 const cerca = (x, y, menos) => D.bloques.find(b => { const [a, c] = P(b.x, b.y), [d, e] = P(x, y); return b.id !== menos && Math.hypot(a - d, c - e) < 55; });
 function conectar(s, x, y) {
   const b = cerca(x, y, s.de || s.a); if (!b || s.de && s.a) return false;
-  const lado = y - b.y, hayEntrada = D.corr.some(c => c !== s && c.a === b.id);
-  const entra = !!s.de || !s.a && (Math.abs(lado) > 8 ? lado < 0 : !hayEntrada);
+  const [X, Y] = P(x, y), [bx, by] = P(b.x, b.y), dx = X - bx, dy = Y - by, horiz = Math.abs(dx) >= Math.abs(dy), hayEntrada = D.corr.some(c => c !== s && c.a === b.id);
+  const entra = !!s.de || !s.a && (Math.hypot(dx, dy) > 8 ? (horiz ? dx < 0 : dy < 0) : !hayEntrada);
   if (entra) s.a = b.id; else s.de = b.id;
   if (s.de && s.a) { const o = bl(s.de), d = bl(s.a); s.px = Math.round((o.x + d.x) / 2 + 80); s.py = Math.round((o.y + d.y) / 2); }
-  else { s.px = b.x + (entra && !s.de ? -110 : 110); s.py = b.y + (s.a ? -90 : 90); }
+  else colocar(s, b, entra, !horiz);
   return true;
 }
 $('#diag').addEventListener('pointerdown', e => {
@@ -466,7 +504,7 @@ addEventListener('pointerup', e => {
   }
   if (modo === 'unir') {
     const [x, y] = punto(e), [u, v] = P(x, y), destino = cerca(x, y, a.b ? a.o.id : 0);
-    if (a.e) { if (destino) { a.o.b = destino.id; a.o.px = destino.x + 120; a.o.py = destino.y; } return cambio(); }
+    if (a.e) { if (destino) { a.o.b = destino.id; colocar(a.o, destino, true, true); } return cambio(); }
     if (!a.b && destino) { a.o.a = destino.id; if (a.o.de === destino.id) a.o.de = 0; }
     else if (a.b && destino) { nuevaCorriente(a.o.id, destino.id, (a.o.x + destino.x) / 2 + 60, (a.o.y + destino.y) / 2); }
     else if (a.b) { const c = D.corr.find(c => { const [m, n] = P(c.px, c.py); return Math.hypot(m - u, n - v) < 40; }); if (c) { c.de = a.o.id; if (c.a === a.o.id) c.a = 0; } }
@@ -493,6 +531,8 @@ const clic = e => {
   if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else aviso('Simulado'); }
   if (d === 'simbloque') { const e = simular(); hojaBloque(b, e || 'Simulado correctamente', !e); }
   if (d === 'res') resultados();
+  if (d === 'ener') hojaEnergia(D.ener[v]);
+  if (d === 'soltarE') { snap(); D.ener[v].b = 0; cambio(); hojaBloque(b); }
   if (d === 'nuevareac') { cerrar(); pestana('reac'); $('#reacv details').open = true; }
   if (d === 'todas') { const v = D.corr[$('#hoja').dataset.s].ver || { F: true }; D.corr.forEach(c => c.ver = { ...v }); guardar(); pintar(); }
   if (d === 'borrar' || d === 'unir') { modo = modo === d ? '' : d; origen = 0; pintar(); }
@@ -517,7 +557,7 @@ $('#diag').addEventListener('change', e => {
   e.stopPropagation();
   const k = e.target.dataset.con;
   if (k) asignar(bl(+$('#hoja').dataset.b), k, e.target.value.trim());
-  if (e.target.dataset.eb) { const s = D.ener[$('#hoja').dataset.e]; s.b = +e.target.value; const b = bl(s.b); if (b) { s.px = b.x + 120; s.py = b.y; } R = null; guardar(); hojaEnergia(s); }
+  if (e.target.dataset.eb) { const s = D.ener[$('#hoja').dataset.e]; s.b = +e.target.value; const b = bl(s.b); if (b) colocar(s, b, true, true); R = null; guardar(); hojaEnergia(s); }
   if (e.target.id === 'fam') { fam = e.target.value; filas(); }
   if (e.target.id === 'uni') { D.unidad = e.target.value; R = null; guardar(); }
 });
