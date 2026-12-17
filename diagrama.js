@@ -458,14 +458,14 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v18');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v18' : 'Añadir reacciones · v18'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v19');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v19' : 'Añadir reacciones · v19'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
-<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
+<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
-document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button class="pill" data-d="tab" data-o="comp">Añadir componentes</button><button class="pill" data-d="tab" data-o="reac">Añadir reacciones</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
+document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button class="pill" data-d="tab" data-o="comp">Añadir componentes</button><button class="pill" data-d="tab" data-o="reac">Añadir reacciones</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><button class="pill res" data-d="paleta" id="bpal"></button><button class="pill" data-d="tema" id="btema"></button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const navOrig = [...document.querySelectorAll('nav button')].filter(b => !/balance/i.test(b.textContent));
 $('#ext').innerHTML = navOrig.map((b, i) => `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`).join('');
@@ -565,6 +565,8 @@ const clic = e => {
   if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else aviso('Simulado'); }
   if (d === 'simbloque') { const e = simular(); hojaBloque(b, e || 'Simulado correctamente', !e); }
   if (d === 'res') resultados();
+  if (d === 'paleta') { sinPaleta = !sinPaleta; anotar('ent_paleta', sinPaleta ? 'no' : 'si'); aspecto(); }
+  if (d === 'tema') { noche = !noche; anotar('ent_tema', noche ? 'noche' : 'dia'); aspecto(); }
   if (d === 'ener') hojaEnergia(D.ener[v]);
   if (d === 'soltarE') { snap(); D.ener[v].b = 0; cambio(); hojaBloque(b); }
   if (d === 'nuevareac') { cerrar(); pestana('reac'); $('#reacv details').open = true; }
@@ -668,6 +670,15 @@ let eraAncho = ancho();
 addEventListener('resize', () => { if (ancho() !== eraAncho) { eraAncho = ancho(); vista = null; } if (!$('#diag').hidden && pest === 'sim') lienzo(); });
 $('#burger').onclick = () => $('#side').classList.toggle('ab');
 $('#diag').addEventListener('pointerdown', () => $('#side').classList.remove('ab'));
+/* paleta visible u oculta y modo día / noche (se recuerdan en este navegador) */
+const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const anotar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let sinPaleta = leer('ent_paleta') === 'no', noche = leer('ent_tema') === 'noche';
+function aspecto() {
+  $('#diag').classList.toggle('sinpal', sinPaleta); document.documentElement.dataset.tema = noche ? 'noche' : 'dia';
+  $('#bpal').textContent = sinPaleta ? 'Mostrar paleta' : 'Ocultar paleta'; $('#btema').textContent = noche ? '☀ Modo día' : '☾ Modo noche';
+}
+aspecto();
 pestana('menu');
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
 })();
