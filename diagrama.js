@@ -19,6 +19,8 @@ const uni = (s, k) => (s.u && s.u[k]) || Object.keys(UNI[k])[0];
 /* convierte entre la unidad elegida (i = 0 hacia la interna, 1 hacia la elegida) */
 const conv = (v, k, u, i) => { const n = v === '' || v == null ? NaN : Number(String(v).replace(',', '.')); return isFinite(n) ? String(+UNI[k][u][i](n).toPrecision(10)) : v ?? ''; };
 const red = v => String(+(+v).toPrecision(6));
+/* etiquetas del diagrama: máximo 4 decimales */
+const dec4 = v => vacio(v) || !isFinite(num(v)) ? v : String(+num(v).toFixed(4));
 /* si las fracciones escritas ya suman 1, las vacías valen 0 */
 const comp = s => { const x = D.comps.map((c, j) => s.x[j]), t = x.reduce((a, v) => a + (Number(String(v ?? '').replace(',', '.')) || 0), 0); return Math.abs(t - 1) <= 1e-3 ? x.map(v => v === '' || v == null ? '0' : v) : x; };
 const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} };
@@ -181,13 +183,13 @@ const completa = i => { const c = D.corr[i]; return R ? true : (!vacio(c.F) || !
 /* lo que el usuario marcó en "Mostrar" */
 function etiquetas(i) {
   const c = D.corr[i], r = R && R[i], v = c.ver || { F: true }, l = [];
-  const val = (dato, calc, d) => !vacio(dato) ? dato : calc != null ? +calc.toFixed(d) : '?';
-  const en = (k, x) => x == null || x === '' || !isFinite(+x) ? '?' : red(conv(x, k, uni(c, k), 1));
+  const val = (dato, calc) => !vacio(dato) ? dec4(dato) : calc != null ? dec4(calc) : '?';
+  const en = (k, x) => x == null || x === '' || !isFinite(+x) ? '?' : dec4(conv(x, k, uni(c, k), 1));
   if (v.T) l.push(`T ${en('T', !vacio(c.T) ? num(c.T) : r && r.T)} ${uni(c, 'T')}`);
   if (v.p) l.push(`P ${en('p', !vacio(c.p) ? num(c.p) : r && r.p)} ${uni(c, 'p')}`);
   if (v.F && (r || !vacio(c.F) || !vacio(c.N) || c.ver)) l.push(`${en('F', masa(i))} ${uni(c, 'F')}`);
   if (v.mol) l.push(`${en('N', molar(i))} ${uni(c, 'N')}`);
-  if (v.x) D.comps.forEach((n, j) => l.push(`${n}: ${val(c.x[j], r && r.x[j], 4)}`));
+  if (v.x) D.comps.forEach((n, j) => l.push(`${n}: ${val(c.x[j], r && r.x[j])}`));
   return l;
 }
 
@@ -278,7 +280,7 @@ const aviso = t => $('#dsub').textContent = t;
 const invalido = () => R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x > 1.000001));
 function semaforo() {
   const listo = !!R && R.length > 0 && !invalido();
-  document.querySelectorAll('[data-d=resolver]').forEach(b => b.classList.toggle('listo', listo));
+  document.querySelectorAll('[data-d=resolver]').forEach(b => { b.classList.toggle('listo', listo); b.textContent = listo ? '✓ Simulado' : '▶ Simular'; });
 }
 function pintar() {
   semaforo();
@@ -513,8 +515,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v24');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v24' : 'Añadir reacciones · v24'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v25');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v25' : 'Añadir reacciones · v25'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
