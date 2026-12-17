@@ -263,3 +263,9 @@ header{top:20px}
 
 /* ---------- versión 2.9: textos que se pueden arrastrar ---------- */
 #lz g[data-lab]{cursor:move}
+
+/* ---------- versión 3.0: ecuación de la EPE con calculadora ---------- */
+#eqin{width:100%;font-size:17px;margin-bottom:4px}
+.teclado{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:8px 0}
+.teclado button{border:1px solid var(--borde);border-radius:9px;background:var(--boton);color:var(--texto);font:600 16px system-ui,sans-serif;padding:8px 0}
+.teclado button[data-o=C]{grid-column:1/-1;font-size:13px}

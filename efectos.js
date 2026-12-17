@@ -26,13 +26,40 @@ function tbNaOH(x, Tw) {
   for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (pNaOH(x, m) > P) b = m; else a = m; }
   return Math.max(Tw, a);
 }
-/* nombre, elevación del punto de ebullición (°C) y entalpía de la solución (kJ/kg) */
+/* nombre, elevación del punto de ebullición propia (°C) y entalpía de la solución (kJ/kg) */
 const SOL = {
-  azucar: ['Azúcar (sacarosa)', (x, Tw) => 1.78 * x + 6.22 * x * x, (x, T) => cp(x) * T],
+  azucar: ['Azúcar (sacarosa)', x => 1.78 * x + 6.22 * x * x, (x, T) => cp(x) * T],
   naoh: ['Hidróxido de sodio (NaOH)', (x, Tw) => tbNaOH(x, Tw) - Tw, hNaOH],
-  manual: ['Otra: yo escribo la EPE', null, (x, T) => cp(x) * T],
-  no: ['Sin elevación (EPE = 0)', () => 0, (x, T) => cp(x) * T]
+  otra: ['Otra solución', null, (x, T) => cp(x) * T]
 };
+/* convierte una ecuación escrita en x (p. ej. 1.78x + 6.22x²) en una función, sin usar eval */
+function formula(texto) {
+  const s = String(texto || '').toLowerCase().replace(/\s+/g, '').replace(/^(epe?|δt)=/, '').replace(/,/g, '.').replace(/²/g, '^2').replace(/³/g, '^3').replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/√/g, 'sqrt');
+  const t = s.match(/\d+\.?\d*|\.\d+|sqrt|exp|log|ln|x|e|[-+*/^()]|./g) || [], FN = { sqrt: Math.sqrt, exp: Math.exp, log: Math.log10, ln: Math.log };
+  let i = 0;
+  const mal = () => { throw new Error('La ecuación no está bien escrita.'); };
+  const suma = () => { let f = producto(); while (t[i] === '+' || t[i] === '-') { const op = t[i++], a = f, b = producto(); f = op === '+' ? x => a(x) + b(x) : x => a(x) - b(x); } return f; };
+  const producto = () => { let f = signo();
+    for (;;) { const c = t[i];
+      if (c === '*' || c === '/') { i++; const a = f, b = signo(); f = c === '*' ? x => a(x) * b(x) : x => a(x) / b(x); }
+      else if (c !== undefined && /^([\d.]|x$|e$|\(|sqrt|exp|log|ln)/.test(c)) { const a = f, b = potencia(); f = x => a(x) * b(x); } /* producto implícito: 1.78x */
+      else return f; } };
+  const signo = () => { if (t[i] === '-') { i++; const a = signo(); return x => -a(x); } if (t[i] === '+') { i++; return signo(); } return potencia(); };
+  const potencia = () => { const b = base(); if (t[i] !== '^') return b; i++; const e = signo(); return x => b(x) ** e(x); };
+  const grupo = () => { if (t[i++] !== '(') mal(); const f = suma(); if (t[i++] !== ')') mal(); return f; };
+  const base = () => { const c = t[i];
+    if (c === '(') return grupo();
+    i++;
+    if (c === 'x') return x => x;
+    if (c === 'e') return () => Math.E;
+    if (FN[c]) { const a = grupo(); return x => FN[c](a(x)); }
+    if (c === undefined || !isFinite(+c)) mal();
+    return () => +c; };
+  if (!t.length) throw new Error('Escribe la ecuación de la EPE.');
+  const f = suma(); if (i < t.length) mal();
+  return f;
+}
+
 const sat = T => { const r = Motor.satT(T); if (!r) throw new Error('Temperatura fuera de las tablas de vapor.'); return { hf: r[4], hg: r[8] }; };
 const tsat = P => { const r = Motor.satP(P); if (!r) throw new Error('La presión debe estar entre 1 y 22064 kPa.'); return r[0]; };
 
@@ -46,7 +73,7 @@ function lineal(M) {
   return M.map((f, i) => f[n] / f[i]);
 }
 
-/* d: { n, sol, F, TF, xF, xL (fracciones), Ts, Tn (saturación, °C), U: [], E: [] } */
+/* d: { n, sol, F, TF, xF, xL (fracciones), Ts, Tn (saturación, °C), U: [], epe?: (x, Tw, efecto) => °C } */
 function calcular(d) {
   const { n, F, TF, xF, xL, Ts, Tn, U } = d, sol = SOL[d.sol] || SOL.no;
   if (!(F > 0)) throw new Error('F debe ser mayor que 0.');
@@ -54,12 +81,13 @@ function calcular(d) {
   if (d.sol === 'naoh' && xL > 0.7) throw new Error('Para NaOH el producto puede tener como máximo 70 %.');
   if (U.some(u => !(u > 0))) throw new Error('Cada U debe ser mayor que 0.');
   if (!(Ts > Tn)) throw new Error('El vapor vivo debe estar más caliente que el último efecto.');
-  const Vt = F * (1 - xF / xL), h = sol[2];
+  const Vt = F * (1 - xF / xL), h = sol[2], epe = d.epe || sol[1] || (() => 0);
   let Te0 = Array(n).fill(Tn);
   let x = Array.from({ length: n }, (_, i) => xF + (xL - xF) * (i + 1) / n), dT = null;
   for (let it = 0; it < 300; it++) {
     x[n - 1] = xL;
-    const E = x.map((v, i) => sol[1] ? sol[1](v, Te0[i]) : d.E[i] || 0), util = Ts - Tn - E.reduce((a, v) => a + v, 0);
+    const E = x.map((v, i) => epe(v, Te0[i], i)), util = Ts - Tn - E.reduce((a, v) => a + v, 0);
+    if (E.some(v => !(v >= 0 && isFinite(v)))) throw new Error('La EPE calculada es negativa o no válida: revisa la ecuación o los valores.');
     if (!(util > 0)) throw new Error('No queda diferencia de temperatura útil: la EPE es demasiado grande.');
     if (!dT) { const s = U.reduce((a, u) => a + 1 / u, 0); dT = U.map(u => util / u / s); }
     else { const s = dT.reduce((a, v) => a + v, 0); dT = dT.map(v => v * util / s); }
@@ -94,5 +122,5 @@ function calcular(d) {
   throw new Error('La iteración no converge: revisa los datos.');
 }
 
-window.Efectos = { calcular, SOL, hNaOH, tbNaOH, cp };
+window.Efectos = { calcular, formula, SOL, hNaOH, tbNaOH, cp };
 })();

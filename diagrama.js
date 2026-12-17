@@ -8,6 +8,7 @@ const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path cl
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
 /* quien abre por primera vez empieza en blanco */
 D = D || { unidad:'g/h', comps:[], id:1, bloques:[], corr:[], reac:[], ener:[] }; D.reac = D.reac || []; D.ener = D.ener || []; D.trenes = (D.trenes || []).filter(t => t.sol);
+D.trenes.forEach(t => { if (t.sol === 'manual') { t.sol = 'otra'; t.epe = 'valor'; } else if (t.sol === 'no') { t.sol = 'otra'; t.epe = 'cero'; } });
 /* internamente: T en °C, p en atm, F en g/h y N (flujo molar) en mol/h */
 if (D.unidad === 'kg/h') { D.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); D.unidad = 'g/h'; }
 const UNI = {
@@ -101,6 +102,32 @@ function cambiarEfectos(t, n) {
   D.bloques.filter(z => z.tren === t.id).forEach((z, i) => { [z.U, z.E] = previo.U[i] || ['', '']; });
 }
 const atmAkPa = v => v * 101.325;
+/* EPE: 'auto' (la de la solución), 'ecuacion', 'valor' o 'cero' */
+const modoEPE = t => t.sol === 'otra' && (!t.epe || t.epe === 'auto') ? 'cero' : t.epe || 'auto';
+const TECLAS = ['7', '8', '9', '(', ')', '4', '5', '6', 'x', '/', '1', '2', '3', '×', '−', '0', '.', '+', 'x²', 'x³', '^', '√(', 'ln(', 'exp(', '⌫'];
+function vistaEPE(t) {
+  try { const f = Efectos.formula(t.eq); return `<div class="ok">Ejemplo: con 50 % de sólidos (x = 0.5), EPE = ${+f(.5).toFixed(3)} °C</div>`; }
+  catch (e) { return `<div class="warn">${esc(e.message)}</div>`; }
+}
+function tarjetaEPE(t, bs, campo) {
+  const modo = modoEPE(t), opciones = [...(t.sol === 'otra' ? [] : [['auto', t.sol === 'naoh' ? 'Automática (NaOH, regla de Dühring)' : 'Automática (azúcar: 1.78x + 6.22x²)']]), ['ecuacion', 'EPE mediante ecuación'], ['valor', 'EPE con un valor'], ['cero', 'EPE = 0']];
+  const cuerpo = modo === 'ecuacion' ? `<input id="eqin" data-ev="eq" value="${esc(t.eq || '')}" placeholder="Ej. 1.78x + 6.22x²" autocomplete="off" spellcheck="false">
+      <small>x es la fracción másica de sólidos (50 % = 0.5). El resultado es la EPE en °C.</small>
+      <div class="teclado">${TECLAS.map(k => `<button type="button" data-d="tecla" data-o="${k}">${k}</button>`).join('')}<button type="button" data-d="tecla" data-o="C">Borrar todo</button></div><div id="eqver">${vistaEPE(t)}</div>`
+    : modo === 'valor' ? bs.map(z => campo(z, 'E', 'EPE de ' + esc(z.n) + ' (°C)', 'Ej. 3')).join('') : '';
+  return `<div class="card"><h3>Elevación del punto de ebullición (EPE)</h3><select data-ev="epe" style="width:100%;margin-bottom:8px">${opciones.map(([k, n]) => `<option value="${k}"${k === modo ? ' selected' : ''}>${n}</option>`).join('')}</select>${cuerpo}</div>`;
+}
+/* la calculadora escribe donde está el cursor */
+function tecla(k) {
+  const el = $('#eqin'); if (!el) return;
+  let a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a, v = k === 'x²' ? 'x²' : k === 'x³' ? 'x³' : k;
+  if (k === 'C') { a = 0; b = el.value.length; v = ''; }
+  else if (k === '⌫') { if (a === b) a = Math.max(0, a - 1); v = ''; }
+  el.value = el.value.slice(0, a) + v + el.value.slice(b);
+  el.setSelectionRange(a + v.length, a + v.length);
+  if (matchMedia('(pointer: fine)').matches) el.focus();
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
 /* lee los datos escritos en las líneas y calcula el tren */
 function resolverTren(t) {
   const F = delTren(t, 'F'), S = delTren(t, 'S'), Vn = delTren(t, 'V', t.n), Ln = delTren(t, 'L', t.n), faltan = [];
@@ -109,8 +136,12 @@ function resolverTren(t) {
   const flujo = hay(F.F, 'flujo de F') / 1000, TF = hay(F.T, 'temperatura de F'), xF = hay(F.w, 'sólidos de F') / 100, xL = hay(Ln.w, 'sólidos de ' + Ln.n) / 100;
   const Ts = saturacion(S, 'presión de S'), Tn = saturacion(Vn, 'presión de ' + Vn.n);
   const bs = D.bloques.filter(b => b.tren === t.id).sort((a, b) => a.k - b.k), U = bs.map(b => hay(b.U, 'U de ' + b.n));
+  const modo = modoEPE(t);
+  if (modo === 'valor') bs.forEach(b => hay(b.E, 'EPE de ' + b.n));
   if (faltan.length) throw new Error(`Evaporador de efectos: faltan ${faltan.join(', ')}.`);
-  return Efectos.calcular({ n: t.n, sol: t.sol, F: flujo, TF, xF, xL, Ts, Tn, U, E: bs.map(b => num(b.E) || 0) });
+  const f = modo === 'ecuacion' ? Efectos.formula(t.eq) : null;
+  const epe = modo === 'cero' ? () => 0 : modo === 'valor' ? (x, Tw, i) => num(bs[i].E) : f ? x => f(x) : null;
+  return Efectos.calcular({ n: t.n, sol: t.sol, F: flujo, TF, xF, xL, Ts, Tn, U, epe });
 }
 /* resultado de una corriente del tren, con las mismas unidades internas que las demás */
 /* presión de saturación en atm, inversa exacta de la tabla por presión que usa el cálculo */
@@ -710,12 +741,14 @@ function hojaEfecto(b, nota = '', bien = false) {
   <label class="campo">Número de efectos<select data-ev="n">${[1, 2, 3].map(k => `<option${k === t.n ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
   <label class="campo">Solución<select data-ev="sol">${Object.entries(Efectos.SOL).map(([k, z]) => `<option value="${k}"${k === t.sol ? ' selected' : ''}>${z[0]}</option>`).join('')}</select></label>
   <div class="card"><h3>Coeficientes globales U (W/m²·K)</h3>${bs.map((z, i) => campo(z, 'U', 'U de ' + esc(z.n), 'Ej. ' + [3123, 1987, 1136][i])).join('')}</div>
-  ${t.sol === 'manual' ? `<div class="card"><h3>Elevación del punto de ebullición (°C)</h3>${bs.map(z => campo(z, 'E', esc(z.n), 'Ej. 3')).join('')}</div>` : ''}
+  ${tarjetaEPE(t, bs, campo)}
   <small>Los datos de F, S, el producto y la presión final se escriben en sus líneas.</small>
   ${nota ? `<div class="${bien ? 'ok' : 'mal'}">${esc(nota)}</div>` : ''}<div id="evres">${res()}</div>
   <button class="btn" data-d="todotren">Mostrar todo</button><button class="grande" data-d="simbloque">Simular</button><button class="btn" data-d="cerrar">Cerrar</button>`);
+  const eq = $('#eqin'); if (eq) eq.setSelectionRange(eq.value.length, eq.value.length); /* la calculadora sigue al final */
   $('#hoja').dataset.b = b.id;
   $('#hoja').oninput = e => {
+    if (e.target.dataset.ev === 'eq') { t.eq = e.target.value; R = null; $('#evres').innerHTML = ''; $('#eqver').innerHTML = vistaEPE(t); guardar(); return lienzo(); }
     const m = /^(\d):(\w)$/.exec(e.target.dataset.ev || ''); if (!m) return;
     bs[m[1] - 1][m[2]] = e.target.value; R = null; $('#evres').innerHTML = ''; guardar(); lienzo();
   };
@@ -1042,6 +1075,7 @@ const clic = e => {
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
+  if (d === 'tecla') return tecla(v);
   if (d === 'todotren') { D.corr.forEach(c => { if (c.tren) c.ver = { ...TODO }; }); guardar(); const e = simular(); cerrar(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); }
   if (d === 'simtren') { const s = D.corr[$('#hoja').dataset.s], e = simular(); hojaCorriente(s); if (e) $('#evres').innerHTML = `<div class="mal">${esc(e)}</div>`; }
   if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else if (invalido()) hoja('<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>'); else aviso('Simulado'); }
@@ -1076,9 +1110,10 @@ $('#diag').addEventListener('change', e => { if (e.target.id === 'modelo') { D.m
 $('#diag').addEventListener('change', e => {
   e.stopPropagation();
   const k = e.target.dataset.con, ev = e.target.dataset.ev;
-  if (ev === 'n' || ev === 'sol') {
+  if (ev === 'n' || ev === 'sol' || ev === 'epe') {
     let b = bl(+$('#hoja').dataset.b); const t = trenDe(b.tren);
     if (ev === 'sol') t.sol = e.target.value;
+    else if (ev === 'epe') t.epe = e.target.value;
     else { cambiarEfectos(t, +e.target.value); b = D.bloques.find(z => z.tren === t.id && z.k === 1); }
     cambio(); return hojaEfecto(b);
   }
@@ -1195,8 +1230,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.9</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.9</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.0</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.0</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
