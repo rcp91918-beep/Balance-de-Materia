@@ -144,3 +144,9 @@ header{padding-left:18px}
 .zoom{top:16px;left:10px}
 #diag footer{top:16px;max-height:calc(100% - 32px)}
 }
+
+/* ---------- v18: rojo = sin calcular, azul = calculado (materia y energía) ---------- */
+#lz .tm{fill:#1565c0}path.m{fill:none;stroke:#1565c0;stroke-width:2}path.n{fill:none;stroke:#c62828;stroke-width:2}
+.flu.m{fill:#1e88e5;stroke:#0d47a1}.flu.lk.m{fill:#fff;stroke:#1565c0}
+path.en:not(.flu){stroke-dasharray:7 4}
+.flu.en.m{fill:#d6e9fb;stroke:#1565c0;stroke-width:2}.flu.en.n{fill:#fde0e0;stroke:#c62828;stroke-width:2}

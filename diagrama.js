@@ -162,7 +162,7 @@ function molar(i) {
   return F * D.comps.reduce((t, n, j) => { const e = DATOS.especies.find(z => z.n === n), x = r ? r.x[j] : vacio(c.x[j]) ? NaN : num(c.x[j]); return t + (x === 0 ? 0 : e ? x / e.pm : NaN); }, 0);
 }
 const uMol = () => D.unidad === 'g/h' ? ' mol/h' : ' kmol/h';
-const completa = i => { const c = D.corr[i]; return R ? R[i].T != null : !vacio(c.F) && !vacio(c.T) && D.comps.every((n, j) => !vacio(c.x[j])); };
+const completa = i => { const c = D.corr[i]; return R ? true : !vacio(c.F) && !vacio(c.T) && D.comps.every((n, j) => !vacio(c.x[j])); };
 /* lo que el usuario marcó en "Mostrar" */
 function etiquetas(i) {
   const c = D.corr[i], r = R && R[i], v = c.ver || { F: true }, l = [];
@@ -204,13 +204,22 @@ function lienzo() {
   Object.values(lados).forEach(l => l.sort((p, q) => p.o - q.o).forEach((p, k) => {
     const off = (k - (l.length - 1) / 2) * Math.min(16, 40 / Math.max(1, l.length - 1)), hor = p.L === 'l' || p.L === 'r', sg = p.L === 'l' || p.L === 't' ? -1 : 1;
     puerto.set(p.key, { hor, sg, k, q: hor ? [p.bx + sg * 28, p.by + off] : [p.bx + off, p.by + sg * 28] }); }));
-  const union = (pt, key, haciaBloque, cls) => {
-    const { hor, sg, q, k } = puerto.get(key), u = hor ? 0 : 1, v = 1 - u, ex = q[u] + sg * 22;
-    const m = (pt[u] - ex) * sg >= 0 ? (pt[u] + q[u]) / 2 + sg * k * 7 : ex;
-    const pts = [pt, [], [], q.slice()]; pts[1][u] = m; pts[1][v] = pt[v]; pts[2][u] = m; pts[2][v] = q[v];
-    if (!haciaBloque) { pts.reverse(); const f = pts[3], p = Math.abs(f[u] - pts[2][u]) > 30 ? u : v, a = f[p] - pts[2][p] || f[v] - pts[2][v]; f[p] -= Math.sign(a) * 26; }
-    const d = 'M' + pts.map(p => p.join(' ')).join('L');
-    lineas += `<path class="${cls}" d="${d}" marker-end="url(#p-${cls})"/><path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>`;
+  /* la línea termina dentro de la flecha grande (sin punta suelta) y la flecha toma su dirección */
+  const giro = new Map();
+  const union = (pt, key, haciaBloque, cls, extra = '') => {
+    const { hor, sg, q, k } = puerto.get(key);
+    let pts;
+    if (hor) {
+      const ex = q[0] + sg * 22, m = (pt[0] - ex) * sg >= 0 ? (pt[0] + q[0]) / 2 + sg * k * 7 : ex;
+      pts = [pt, [m, pt[1]], [m, q[1]], q];
+    } else if (Math.abs(pt[0] - q[0]) > 30 && (pt[1] - q[1]) * sg > 0) pts = [pt, [q[0], pt[1]], q];
+    else { const m = (pt[1] - q[1]) * sg > 30 ? (pt[1] + q[1]) / 2 : q[1] + sg * 22; pts = [pt, [pt[0], m], [q[0], m], q]; }
+    /* dirección del tramo que toca la flecha grande */
+    const o = pts.find(p => Math.hypot(p[0] - pt[0], p[1] - pt[1]) > 1) || q;
+    const ang = Math.abs(o[0] - pt[0]) > 1 ? (o[0] > pt[0] ? 0 : 180) : (o[1] > pt[1] ? 90 : 270);
+    giro.set(key, haciaBloque ? ang : (ang + 180) % 360);
+    const d = 'M' + (haciaBloque ? pts : [...pts].reverse()).map(p => p.join(' ')).join('L');
+    lineas += `<path class="${cls}${extra}" d="${d}" ${haciaBloque ? `marker-end="url(#p-${cls})"` : ''}/><path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>`;
   };
   D.corr.forEach((s, i) => {
     const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y), k = completa(i) ? 'm' : 'n', enl = a && b;
@@ -218,7 +227,7 @@ function lienzo() {
     lineas += `<g data-s="${i}">`;
     if (a) union(pt, 'd' + i, false, k); if (b) union(pt, 'a' + i, true, k);
     lineas += '</g>';
-    const rot = b ? ang(pt, b) : a ? ang(a, pt) : 0, der = !h && (a || b);
+    const rot = b ? giro.get('a' + i) : a ? giro.get('d' + i) : 0, der = !h && (a || b);
     const [x, y] = pt, l = etiquetas(i);
     minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 28 + 13 * l.length);
     const nm = `<text class="t${k}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(s.n)}</text>`;
@@ -227,16 +236,17 @@ function lienzo() {
   });
   D.ener.forEach((e, i) => {
     const pt = P(e.px, e.py), b = e.b && bl(e.b), bp = b && P(b.x, b.y), Q = qEner(e), sale = Q != null && Q < 0, [x, y] = pt, der = !h && bp;
-    if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, 'q'); lineas += '</g>'; }
-    const rot = !bp ? 0 : sale ? ang(bp, pt) : ang(pt, bp);
+    const ke = Q == null ? 'n' : 'm';
+    if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, ke, ' en'); lineas += '</g>'; }
+    const rot = bp ? giro.get('e' + i) : 0;
     minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 50);
-    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu q" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="tq" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text></g>`;
+    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="t${ke}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text></g>`;
   });
   D.bloques.forEach(b => {
     const [x, y] = P(b.x, b.y), Q = R && calor(b);
     if (Q && Math.abs(Q) > .05 && !D.ener.some(e => e.b === b.id)) {
       const q = h ? [x, y + 110] : [x - 130, y];
-      linea(q, [x, y], false, 'q'); caja(q[0], q[1], Q > 0 ? 'Q entra' : 'Q sale', [Math.abs(Q).toFixed(1) + ' kJ/h'], '', 'tq');
+      linea(q, [x, y], false, 'm en'); caja(q[0], q[1], Q > 0 ? 'Q entra' : 'Q sale', [Math.abs(Q).toFixed(1) + ' kJ/h'], '', 'tm');
     }
     minX = Math.min(minX, x - 40); maxX = Math.max(maxX, x + 110); minY = Math.min(minY, y - 40); maxY = Math.max(maxY, y + 50);
     tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/><text class="nom" x="34" y="-14">${esc(b.n)}</text></g>`;
@@ -245,7 +255,7 @@ function lienzo() {
   /* con zoom o desplazamiento manual la vista se conserva; si no, se ajusta al contenido */
   if (vista) $('#lz').setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
   else if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
-  $('#lz').innerHTML = `<defs>${flecha('m', '#157a45')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}</defs>${lineas}${tarjetas}`;
+  $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}</defs>${lineas}${tarjetas}`;
 }
 const aviso = t => $('#dsub').textContent = t;
 function pintar() {
@@ -448,8 +458,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v17');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v17' : 'Añadir reacciones · v17'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v18');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v18' : 'Añadir reacciones · v18'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
