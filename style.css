@@ -53,3 +53,5 @@ small{color:#6b7a87}
 #diag{user-select:none;-webkit-user-select:none}#lz g{cursor:grab}
 .lineas{margin-bottom:6px}
 @media (min-width:700px) and (orientation:landscape){#diag{grid-template:auto minmax(0,1fr)/168px minmax(0,1fr)}#diag footer{overflow-x:hidden}.paleta{display:grid;grid-template-columns:1fr 1fr}.acciones .btn{font-size:13px;padding:6px}}
+.comp{font:inherit;font-size:13px;border:1px solid #cfd8de;background:#fff;color:inherit;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0}.comp.on{background:#0f6a8f;border-color:#0f6a8f;color:#fff}
+#buscar{width:100%;margin:6px 0 10px}summary{font-weight:700;padding:8px 0;cursor:pointer}#hoja h2{margin-top:0}
