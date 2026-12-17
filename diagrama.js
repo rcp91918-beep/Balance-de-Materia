@@ -83,9 +83,9 @@ function crearTren(n, donde, previo) {
   corr('F', 'F', 0, 0, ids[0], 0, -280, -140); corr('S', 'S', 0, 0, ids[0], 0, -270, 180);
   for (let i = 0; i < n; i++) {
     const k = i + 1, ult = k === n;
-    corr('s' + k, 's', k, ids[i], 0, i, 140, 90);
+    corr('s' + k, 's', k, ids[i], 0, i, ancha ? 140 : 100, 90);
     corr('V' + k, 'V', k, ids[i], ult ? 0 : ids[i + 1], i, ult ? 230 : 190, -160);
-    corr('L' + k, 'L', k, ids[i], ult ? 0 : ids[i + 1], i, ult ? 200 : 190, 190);
+    corr('L' + k, 'L', k, ids[i], ult ? 0 : ids[i + 1], i, ancha ? (ult ? 200 : 190) : 250, 190);
   }
 }
 /* quita el tren completo y devuelve sus datos */
@@ -156,7 +156,7 @@ function corrienteTren(c, t, r) {
   if (c.r === 'F') return s(flujo, num(F.T), vacio(c.p) ? null : num(c.p), xF, r.hF);
   if (c.r === 'S') return s(r.S, r.Tc[0], P(r.Tc[0]), null, r.hS);
   if (c.r === 's') return s(i ? r.V[i - 1] : r.S, r.Tc[i], P(r.Tc[i]), null, r.hc[i]);
-  if (c.r === 'V') return s(r.V[i], r.T[i], P(r.Te[i]), null, r.H[i]);
+  if (c.r === 'V') return Object.assign(s(r.V[i], r.T[i], P(r.Te[i]), null, r.H[i]), { Tsat: r.Te[i], E: r.E[i] });
   return s(r.L[i], r.T[i], P(r.Te[i]), r.x[i], r.hL[i]);
 }
 /* resuelve por separado los trenes y el resto del diagrama, y junta los resultados */
@@ -373,11 +373,16 @@ function molar(i) { const c = D.corr[i]; return R ? R[i].F * porPM(i) : vacio(c.
 const uMol = () => D.unidad === 'g/h' ? ' mol/h' : ' kmol/h';
 const completa = i => { const c = D.corr[i]; return R ? true : (!vacio(c.F) || !vacio(c.N)) && !vacio(c.T) && comp(c).every(x => !vacio(x)); };
 /* lo que el usuario marcó en "Mostrar" */
+const SOL_CORTA = { azucar: 'azúcar', naoh: 'NaOH', otra: 'otra' };
 function etiquetasTren(i) {
   const c = D.corr[i], r = R && R[i], v = c.ver || { F: true, T: true, x: true }, l = [];
   const pon = (si, dato, calc, texto) => { const puesto = !vacio(dato); if (si && (puesto || calc != null)) l.push([texto(puesto ? num(dato) : calc), puesto]); };
+  /* la alimentación dice qué solución es (siempre visible) */
+  if (c.r === 'F') { const t = trenDe(c.tren); if (t) l.push([`Solución: ${SOL_CORTA[t.sol] || t.sol}`, true]); }
   pon(v.F, c.F, r && r.F, z => `${dec1(z / 1000)} kg/h`);
   pon(v.T, c.T, r && r.T, z => `T ${dec1(z)} °C`);
+  /* con EPE el vapor sale sobrecalentado: su condensado está a la temperatura de saturación, un poco menor */
+  if (c.r === 'V' && v.T && r && r.Tsat != null && r.T - r.Tsat > 0.005) l.push([`T sat. ${dec1(r.Tsat)} °C`, false]);
   pon(v.p, c.p, r && r.p, z => `P ${dec1(z * 101.325)} kPa`);
   if (c.r === 'F' || c.r === 'L') pon(v.x, c.w, r && r.w != null ? r.w * 100 : null, z => `sólidos ${dec1(z)} %`);
   pon(v.h, '', r && r.H, z => `H ${dec1(z)} kJ/kg`);
@@ -571,9 +576,9 @@ function lienzo() {
     lineas += `<path class="${cls}" d="${d}" ${fin ? `marker-end="url(#p-${cls})"` : ''}/>${hit ? `<path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>` : ''}`;
   };
   const caja = (x, y, t, l, attr, cls) => {
-    const w = 118, al = 22 + 14 * l.length;
-    minX = Math.min(minX, x - 65); maxX = Math.max(maxX, x + 65); minY = Math.min(minY, y - al); maxY = Math.max(maxY, y + al);
-    tarjetas += `<g ${attr} transform="translate(${x - w / 2} ${y - al / 2})"><rect class="tag" width="${w}" height="${al}" rx="7"/><text class="${cls}" x="8" y="14">${esc(t)}</text>${l.map((s, k) => `<text x="8" y="${28 + 14 * k}">${esc(s)}</text>`).join('')}</g>`;
+    const w = 150, al = 28 + 19 * l.length;
+    minX = Math.min(minX, x - 80); maxX = Math.max(maxX, x + 80); minY = Math.min(minY, y - al); maxY = Math.max(maxY, y + al);
+    tarjetas += `<g ${attr} transform="translate(${x - w / 2} ${y - al / 2})"><rect class="tag" width="${w}" height="${al}" rx="7"/><text class="${cls}" x="8" y="18">${esc(t)}</text>${l.map((s, k) => `<text x="8" y="${38 + 19 * k}">${esc(s)}</text>`).join('')}</g>`;
   };
   /* puertos: entradas por izquierda o arriba, salidas por derecha o abajo; en un mismo lado se reparten */
   const lados = {}, puerto = new Map();
@@ -610,19 +615,19 @@ function lienzo() {
     lineas += '</g>';
     const rot = b ? giro.get('a' + i) : a ? giro.get('d' + i) : 0, der = !h && (a || b);
     const [x, y] = pt, l = etiquetas(i);
-    minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 28 + 13 * l.length);
-    if (s.lab) { const [u, w] = [x + s.lab[0], y + s.lab[1]]; minX = Math.min(minX, u - 70); maxX = Math.max(maxX, u + 110); minY = Math.min(minY, w - 30); maxY = Math.max(maxY, w + 28 + 13 * l.length); }
-    const nm = `<text class="t${k}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(s.n + (s.rol ? ` (${s.rol})` : ''))}</text>`;
-    const ls = l.map(([t, puesto], j) => `<text ${puesto ? 'class="dato" ' : ''}${der ? `x="26" y="${11 + 13 * j}"` : `text-anchor="middle" y="${36 + 13 * j}"`}>${esc(t)}</text>`).join('');
-    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(s, nm + ls, der ? 22 : -55, der ? -14 : 13, 110, (der ? 30 : 28) + 13 * l.length)}</g>`;
+    minX = Math.min(minX, x - 90); maxX = Math.max(maxX, x + (der ? 200 : 90)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 32 + 19 * l.length);
+    if (s.lab) { const [u, w] = [x + s.lab[0], y + s.lab[1]]; minX = Math.min(minX, u - 90); maxX = Math.max(maxX, u + 160); minY = Math.min(minY, w - 32); maxY = Math.max(maxY, w + 32 + 19 * l.length); }
+    const nm = `<text class="t${k}" ${der ? 'x="26" y="-4"' : 'text-anchor="middle" y="25"'}>${esc(s.n + (s.rol ? ` (${s.rol})` : ''))}</text>`;
+    const ls = l.map(([t, puesto], j) => `<text ${puesto ? 'class="dato" ' : ''}${der ? `x="26" y="${15 + 19 * j}"` : `text-anchor="middle" y="${46 + 19 * j}"`}>${esc(t)}</text>`).join('');
+    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(s, nm + ls, der ? 22 : -75, der ? -18 : 13, 150, (der ? 34 : 34) + 19 * l.length)}</g>`;
   });
   D.ener.forEach((e, i) => {
     const pt = P(e.px, e.py), b = e.b && bl(e.b), bp = b && P(b.x, b.y), Q = qEner(e), sale = Q != null && Q < 0, [x, y] = pt, der = !h && bp;
     const ke = Q == null ? 'n' : 'm';
     if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, ke, ' en'); lineas += '</g>'; }
     const rot = bp ? giro.get('e' + i) : 0;
-    minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + (der ? 150 : 70)); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 50);
-    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(e, `<text class="t${ke}" ${der ? 'x="26" y="-2"' : 'text-anchor="middle" y="23"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="11"' : 'text-anchor="middle" y="36"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text>`, der ? 22 : -55, der ? -14 : 13, 110, 40)}</g>`;
+    minX = Math.min(minX, x - 90); maxX = Math.max(maxX, x + (der ? 200 : 90)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 62);
+    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(e, `<text class="t${ke}" ${der ? 'x="26" y="-4"' : 'text-anchor="middle" y="25"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="15"' : 'text-anchor="middle" y="44"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text>`, der ? 22 : -75, der ? -18 : 13, 150, 52)}</g>`;
   });
   D.bloques.forEach(b => {
     const [x, y] = P(b.x, b.y), Q = R && calor(b);
@@ -632,9 +637,9 @@ function lienzo() {
     }
     /* en los evaporadores del tren: coeficiente U y área */
     const datos = b.tren ? [...(b.U ? [`U = ${b.U} W/m²·K`] : []), ...(R && R.trenes ? [`A = ${R.trenes.get(b.tren).Am.toFixed(1)} m²`] : [])] : [];
-    if (b.lab) { minX = Math.min(minX, x + b.lab[0]); maxX = Math.max(maxX, x + b.lab[0] + 140); minY = Math.min(minY, y + b.lab[1] - 40); maxY = Math.max(maxY, y + b.lab[1] + 40); }
-    minX = Math.min(minX, x - 40); maxX = Math.max(maxX, x + 110); minY = Math.min(minY, y - 40); maxY = Math.max(maxY, y + 50);
-    tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/>${etiqueta(b, `<text class="nom" x="34" y="-14">${esc(b.n)}</text>${datos.map((t, k) => `<text x="34" y="${14 * k}">${esc(t)}</text>`).join('')}`, 31, -27, 96, 17 + 14 * datos.length)}</g>`;
+    if (b.lab) { minX = Math.min(minX, x + b.lab[0]); maxX = Math.max(maxX, x + b.lab[0] + 210); minY = Math.min(minY, y + b.lab[1] - 40); maxY = Math.max(maxY, y + b.lab[1] + 40); }
+    minX = Math.min(minX, x - 40); maxX = Math.max(maxX, x + 200); minY = Math.min(minY, y - 40); maxY = Math.max(maxY, y + 50 + 19 * datos.length);
+    tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/>${etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
   if (D.trenes.length && ancho() && !$('#diag').classList.contains('sinpal')) maxX += (maxX - minX) * .2;
@@ -711,12 +716,13 @@ function hojaLinea(s, tab) {
   const entradas = s.r === 'F' ? campo('F', 'Flujo (kg/h)', kgh, 'Ej. 22680') + campo('T', 'Temperatura (°C)', s.T, 'Ej. 60') + campo('w', 'Sólidos (%)', s.w, 'Ej. 20')
     : s.r === 'S' || s.r === 'V' && ult ? campo('p', 'Presión (kPa abs.)', kpa, s.r === 'S' ? 'Ej. 205.5' : 'Ej. 13.4') + campo('T', 'o temperatura de saturación (°C)', s.T, 'uno de los dos')
     : s.r === 'L' && ult ? campo('w', 'Sólidos del producto (%)', s.w, 'Ej. 50') : '<div class="info">Esta línea no necesita datos: se calcula al simular.</div>';
+  const solucion = s.r === 'F' ? `<div class="info">Solución: ${esc((Efectos.SOL[t.sol] || [t.sol])[0])}. Se cambia con doble clic en el evaporador.</div>` : '';
   const res = () => { const z = R && R[D.corr.indexOf(s)]; if (!z) return '';
     const f = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
-    return `<div class="card"><h3>Resultados</h3><table>${f('Flujo', dec1(z.F / 1000) + ' kg/h')}${f('Temperatura', dec1(z.T) + ' °C')}${z.p == null ? '' : f('Presión', dec1(z.p * 101.325) + ' kPa')}${z.w == null ? '' : f('Sólidos', dec1(z.w * 100) + ' %')}${f('Entalpía', dec1(z.H) + ' kJ/kg')}</table></div>`; };
+    return `<div class="card"><h3>Resultados</h3><table>${f('Flujo', dec1(z.F / 1000) + ' kg/h')}${f('Temperatura', dec1(z.T) + ' °C')}${z.Tsat == null ? '' : f('T de saturación (condensa)', dec1(z.Tsat) + ' °C')}${z.E > 0.005 ? f('Sobrecalentamiento (EPE)', dec1(z.E) + ' °C') : ''}${z.p == null ? '' : f('Presión', dec1(z.p * 101.325) + ' kPa')}${z.w == null ? '' : f('Sólidos', dec1(z.w * 100) + ' %')}${f('Entalpía', dec1(z.H) + ' kJ/kg')}</table></div>`; };
   const cuerpo = tab === 'ver'
     ? `<table>${MOSTRAR.map(([k, n]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${v[k] ? 'checked' : ''}> ${n}</label></td></tr>`).join('')}</table><button class="btn" data-d="todotren">Mostrar todo en todas las líneas</button>`
-    : entradas + `<div id="evres">${res()}</div>`;
+    : solucion + entradas + `<div id="evres">${res()}</div>`;
   hoja(`<h2>${esc(NOMBRE_LINEA[s.r])}: ${esc(s.n)}</h2><div class="seg">${[['cond', 'Condiciones'], ['ver', 'Mostrar']].map(([k, n]) => `<button data-d="ws" data-o="${k}" class="${(tab === 'ver') === (k === 'ver') ? 'on' : ''}">${n}</button>`).join('')}</div>${cuerpo}
   <button class="btn" data-d="todotren">Mostrar todo</button><button class="grande" data-d="simtren">Simular</button><button class="btn" data-d="cerrar">Cerrar</button>`);
   $('#hoja').dataset.s = i;
@@ -743,6 +749,7 @@ function hojaEfecto(b, nota = '', bien = false) {
   <div class="card"><h3>Coeficientes globales U (W/m²·K)</h3>${bs.map((z, i) => campo(z, 'U', 'U de ' + esc(z.n), 'Ej. ' + [3123, 1987, 1136][i])).join('')}</div>
   ${tarjetaEPE(t, bs, campo)}
   <small>Los datos de F, S, el producto y la presión final se escriben en sus líneas.</small>
+  <small>Con EPE, el vapor sale del líquido a la temperatura de ebullición de la solución (sobrecalentado). Su condensado en el siguiente efecto está a la temperatura de saturación, un poco menor.</small>
   ${nota ? `<div class="${bien ? 'ok' : 'mal'}">${esc(nota)}</div>` : ''}<div id="evres">${res()}</div>
   <button class="btn" data-d="todotren">Mostrar todo</button><button class="grande" data-d="simbloque">Simular</button><button class="btn" data-d="cerrar">Cerrar</button>`);
   const eq = $('#eqin'); if (eq) eq.setSelectionRange(eq.value.length, eq.value.length); /* la calculadora sigue al final */
@@ -1231,7 +1238,7 @@ new MutationObserver(titular).observe(document.head, { childList: true, subtree:
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
 $('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.0</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.0</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.1</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };

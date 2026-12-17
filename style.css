@@ -269,3 +269,7 @@ header{top:20px}
 .teclado{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:8px 0}
 .teclado button{border:1px solid var(--borde);border-radius:9px;background:var(--boton);color:var(--texto);font:600 16px system-ui,sans-serif;padding:8px 0}
 .teclado button[data-o=C]{grid-column:1/-1;font-size:13px}
+
+/* ---------- v3.1: letras del diagrama más grandes ---------- */
+#lz text{font-size:16px;stroke-width:4px}
+#lz .nom{font-size:17px}
