@@ -127,7 +127,7 @@ function calor(b) {
         if (v == null) return Motor.entalpia(c, T, s.vap ? 'g' : 'auto');
         /* fracción de este componente que está en el vapor */
         let f = todoVapor ? 1 : 0;
-        if (mz && d) { const K = psat(d, T) / (R[i].p ?? 1), o = mz.find(z => z.d === d); if (o) f = isFinite(K) ? v * K / (1 + v * (K - 1)) : 1; }
+        if (mz && d) { const o = mz.findIndex(z => z.d === d); if (o >= 0) { const K = Ks(mz, T, R[i].p ?? 1, v)[o]; f = isFinite(K) ? v * K / (1 + v * (K - 1)) : 1; } }
         return (f > 0 ? f * Motor.entalpia(c, T, 'g') : 0) + (f < 1 ? (1 - f) * hLiq(c, T, d) : 0);
       };
       try { Q += sg * m * x * (e ? (H() - Motor.entalpia(c, 25, 'auto')) * 1000 / e.pm : cp(c) * (T - 25)); }
@@ -253,15 +253,94 @@ function molares(x) {
     if (vacio(x[j])) return null;
     const m = num(x[j]); if (!(m > 1e-12)) continue;
     const e = DATOS.especies.find(z => z.n === c), d = prop(c); if (!e || !d) return null;
-    l.push({ n: m / e.pm, d });
+    l.push({ n: m / e.pm, d, c });
   }
   const t = l.reduce((a, o) => a + o.n, 0);
-  return t > 0 ? l.map(o => ({ z: o.n / t, d: o.d })) : null;
+  return t > 0 ? l.map(o => ({ z: o.n / t, d: o.d, c: o.c })) : null;
 }
-const rr = (m, T, p, v) => m.reduce((t, o) => { const k = psat(o.d, T) / p; return t + o.z * (k - 1) / (1 + v * (k - 1)); }, 0);
-const biseca = (f, a, b) => { for (let k = 0; k < 90; k++) { const m = (a + b) / 2; if (f(m) > 0) a = m; else b = m; } return (a + b) / 2; };
+/* ---------- modelos termodinámicos ---------- */
+/* UNIFAC original: subgrupo: [grupo principal, R, Q] */
+const SUB = { CH3:[1,.9011,.848], CH2:[1,.6744,.540], CH:[1,.4469,.228], ACH:[3,.5313,.400], ACCH3:[4,1.2663,.968],
+  OH:[5,1,1.2], CH3OH:[6,1.4311,1.432], H2O:[7,.92,1.4], CH3CO:[9,1.6724,1.488], COOH:[20,1.3013,1.224] };
+/* parámetros de interacción a[m][n] en K, grupos principales en el orden de GP */
+const GP = [1,3,4,5,6,7,9,20], AMN = [
+  [0,61.13,76.5,986.5,697.2,1318,476.4,663.5], [-11.12,0,167,636.1,637.35,903.8,25.77,537.4],
+  [-69.7,-146.8,0,803.2,603.25,5695,-52.1,872.3], [156.4,89.6,25.82,0,-137.1,353.5,84,199],
+  [16.51,-50,-44.5,249.1,0,-181,23.39,-202], [300,362.3,377.6,-229.1,289.6,0,-195.4,-14.09],
+  [26.76,140.1,365.8,164.5,108.7,472.5,0,669.4], [315.3,62.32,89.86,-151,339.8,-66.17,-297.8,0]];
+const GRUPOS = { 'agua':{H2O:1}, 'metanol':{CH3OH:1}, 'etanol':{CH3:1,CH2:1,OH:1}, 'glicerol':{CH2:2,CH:1,OH:3}, 'acetona':{CH3CO:1,CH3:1},
+  'acido acetico':{CH3:1,COOH:1}, 'benceno':{ACH:6}, 'tolueno':{ACH:5,ACCH3:1}, 'ciclohexano':{CH2:6}, 'etano':{CH3:2}, 'propano':{CH3:2,CH2:1},
+  'n-butano':{CH3:2,CH2:2}, 'n-pentano':{CH3:2,CH2:3}, 'n-hexano':{CH3:2,CH2:4}, 'n-heptano':{CH3:2,CH2:5}, 'n-octano':{CH3:2,CH2:6} };
+const grupos = n => { const k = n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); return GRUPOS[ALIAS[k] || k]; };
+/* coeficientes de actividad; los compuestos sin grupos quedan con gamma = 1 */
+function unifac(m, x, T) {
+  const g = m.map(o => grupos(o.c)), idx = g.map((v, i) => v ? i : -1).filter(i => i >= 0), res = m.map(() => 1);
+  const tot = idx.reduce((t, i) => t + x[i], 0); if (idx.length < 2 || !(tot > 0)) return res;
+  const K = Math.max(200, T + 273.15), nom = [...new Set(idx.flatMap(i => Object.keys(g[i])))];
+  const psi = (a, b) => Math.exp(-AMN[GP.indexOf(SUB[a][0])][GP.indexOf(SUB[b][0])] / K);
+  const PSI = nom.map(a => nom.map(b => psi(a, b)));
+  const lnG = X => { const s = X.reduce((a, v) => a + v, 0), th = X.map((v, k) => SUB[nom[k]][2] * v / s), tt = th.reduce((a, v) => a + v, 0);
+    const Th = th.map(v => v / tt), den = nom.map((_, q) => Th.reduce((a, v, n) => a + v * PSI[n][q], 0));
+    return nom.map((n, k) => SUB[n][2] * (1 - Math.log(den[k]) - Th.reduce((a, v, q) => a + v * PSI[k][q] / den[q], 0))); };
+  const xs = idx.map(i => x[i] / tot), nu = idx.map(i => nom.map(n => g[i][n] || 0));
+  const r = nu.map(v => v.reduce((a, c, k) => a + c * SUB[nom[k]][1], 0)), q = nu.map(v => v.reduce((a, c, k) => a + c * SUB[nom[k]][2], 0));
+  const sr = xs.reduce((a, v, i) => a + v * r[i], 0), sq = xs.reduce((a, v, i) => a + v * q[i], 0);
+  const mezcla = lnG(nom.map((_, k) => xs.reduce((a, v, i) => a + v * nu[i][k], 0)));
+  idx.forEach((i, j) => {
+    const V = r[j] / sr, F = q[j] / sq, puro = lnG(nu[j]);
+    const comb = 1 - V + Math.log(V) - 5 * q[j] * (1 - V / F + Math.log(V / F));
+    res[i] = Math.exp(comb + nu[j].reduce((a, c, k) => a + c * (mezcla[k] - puro[k]), 0));
+  });
+  return res;
+}
+/* ecuaciones cúbicas: [Ωa, Ωb, δ1, δ2, m(ω)] */
+const CUB = { srk: [.42748, .08664, 1, 0, w => .48 + 1.574 * w - .176 * w * w], pr: [.45724, .0778, 1 + Math.SQRT2, 1 - Math.SQRT2, w => .37464 + 1.54226 * w - .26992 * w * w] };
+/* raíces de Z mayores que B */
+function raicesZ(c2, c1, c0, B) {
+  const p = c1 - c2 * c2 / 3, q = 2 * c2 ** 3 / 27 - c2 * c1 / 3 + c0, D0 = q * q / 4 + p ** 3 / 27;
+  let z;
+  if (D0 > 0) z = [Math.cbrt(-q / 2 + Math.sqrt(D0)) + Math.cbrt(-q / 2 - Math.sqrt(D0))];
+  else { const r = 2 * Math.sqrt(-p / 3), a = Math.acos(Math.max(-1, Math.min(1, 3 * q / (p * r)))) / 3; z = [0, 1, 2].map(k => r * Math.cos(a - 2 * Math.PI * k / 3)); }
+  return z.map(v => v - c2 / 3).filter(v => v > B).sort((a, b) => a - b);
+}
+/* ln φ de cada componente en una fase (kij = 0) */
+function lnPhi(m, x, T, p, liq) {
+  const [oa, ob, d1, d2, fm] = CUB[D.modelo];
+  const k = m.map(o => { const tr = (T + 273.15) / (o.d[0] + 273.15), pr = p / o.d[1], al = (1 + fm(o.d[5]) * (1 - Math.sqrt(tr))) ** 2;
+    return { sa: Math.sqrt(oa * al * pr) / tr, b: ob * pr / tr }; });
+  const sa = k.reduce((t, c, i) => t + x[i] * c.sa, 0), A = sa * sa, B = k.reduce((t, c, i) => t + x[i] * c.b, 0), u = d1 + d2, w = d1 * d2;
+  const zs = raicesZ((u - 1) * B - 1, A + (w - u) * B * B - u * B, -(A * B + w * B * B + w * B ** 3), B);
+  if (!zs.length) return null;
+  const Z = liq ? zs[0] : zs[zs.length - 1];
+  return k.map(c => c.b / B * (Z - 1) - Math.log(Z - B) - A / (B * (d1 - d2)) * (2 * c.sa / sa - c.b / B) * Math.log((Z + d1 * B) / (Z + d2 * B)));
+}
+/* constantes de equilibrio K = y/x para una fracción de vapor v */
+function Ks(m, T, p, v) {
+  const base = m.map(o => psat(o.d, T) / p);
+  if (D.modelo !== 'unifac' && !CUB[D.modelo]) return base;
+  const norm = l => { const t = l.reduce((a, c) => a + c, 0); return l.map(c => c / t); };
+  let K = base;
+  for (let it = 0; it < 80; it++) {
+    const x = norm(m.map((o, i) => o.z / (1 + v * (K[i] - 1)))), y = norm(x.map((c, i) => c * K[i]));
+    let nk;
+    if (D.modelo === 'unifac') nk = unifac(m, x, T).map((g, i) => g * base[i]);
+    else {
+      const l = lnPhi(m, x, T, p, true), g = lnPhi(m, y, T, p, false);
+      nk = l && g ? l.map((c, i) => Math.exp(c - g[i])) : null;
+      /* solución trivial (una sola fase posible): se usa la estimación ideal */
+      if (!nk || nk.every(c => !isFinite(c) || Math.abs(c - 1) < 1e-4)) return base;
+    }
+    if (nk.some(c => !isFinite(c))) return base;
+    const dif = Math.max(...nk.map((c, i) => Math.abs(Math.log(c / K[i]) || 0)));
+    K = nk.map((c, i) => it < 25 ? c : Math.sqrt(c * K[i]));
+    if (dif < 1e-8) break;
+  }
+  return K;
+}
+const rr = (m, T, p, v) => Ks(m, T, p, v).reduce((t, k, i) => t + m[i].z * (k - 1) / (1 + v * (k - 1)), 0);
+const biseca = (f, a, b) => { for (let i = 0; i < 60 && b - a > 1e-9; i++) { const c = (a + b) / 2; if (f(c) > 0) a = c; else b = c; } return (a + b) / 2; };
 const fvap = (m, T, p) => rr(m, T, p, 0) <= 0 ? 0 : rr(m, T, p, 1) >= 0 ? 1 : biseca(v => rr(m, T, p, v), 0, 1);
-const presionDe = (m, T, v) => Math.exp(biseca(l => rr(m, T, Math.exp(l), v), -25, 12));
+const presionDe = (m, T, v) => Math.exp(biseca(l => rr(m, T, Math.exp(l), v), -25, 8));
 const tempDe = (m, p, v) => biseca(T => -rr(m, T, p, v), -260, 1500);
 /* con dos de fracción de vapor, T y P calcula el tercero */
 function flash(x, T, p, v) {
@@ -570,7 +649,7 @@ function filas() {
 }
 function vistaComps() {
   const l = todos(), grupos = ['Todas', ...new Set(l.map(c => c.g))];
-  $('#compv').innerHTML = `<div class="card"><h3>Modelo termodinámico</h3><select id="modelo" style="width:100%">${[['sin', 'Sin modelo (solo entalpías de la base)'], ['ideal', 'Ideal (Antoine + Raoult)']].map(([k, t]) => `<option value="${k}"${(k === 'ideal') === ideal() ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+  $('#compv').innerHTML = `<div class="card"><h3>Modelo termodinámico</h3><select id="modelo" style="width:100%">${[['sin', 'Sin modelo (solo entalpías de la base)'], ['ideal', 'Ideal (Antoine + Raoult)'], ['unifac', 'UNIFAC (líquidos no ideales: alcoholes, agua)'], ['pr', 'Peng-Robinson (gases e hidrocarburos)'], ['srk', 'Soave-Redlich-Kwong (gases e hidrocarburos)']].map(([k, t]) => `<option value="${k}"${k === (D.modelo || 'ideal') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
   <div class="card"><h3>Mi lista de componentes (${D.comps.length})</h3><div class="scroll"><table><tr><th>Componente</th><th>Grupo</th><th></th></tr>
   ${D.comps.map(n => `<tr data-comp="${esc(n)}" title="Doble clic para ver propiedades"><td>${esc(n)}</td><td>${(l.find(c => c.n === n) || {}).g || '—'}</td><td><button class="x" data-d="quitar" data-o="${esc(n)}">×</button></td></tr>`).join('') || '<tr><td colspan="3">Agrega componentes desde la base de datos.</td></tr>'}</table></div>
   <button class="grande" data-d="tab" data-o="sim"${D.comps.length ? '' : ' disabled'}>Ir a simulación</button></div>
@@ -864,8 +943,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.2</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.2</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.3</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.3</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
