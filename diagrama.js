@@ -15,12 +15,20 @@ D = { unidad: 'g/h', comps: [], id: 1, bloques: [], corr: [], reac: [], ener: []
 D.trenes.forEach(t => { if (t.sol === 'manual') { t.sol = 'otra'; t.epe = 'valor'; } else if (t.sol === 'no') { t.sol = 'otra'; t.epe = 'cero'; } });
 /* internamente: T en °C, p en atm, F en g/h y N (flujo molar) en mol/h */
 if (D.unidad === 'kg/h') { D.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); D.unidad = 'g/h'; }
+let sisAct = 'SI'; try { if (localStorage.getItem('ent_sis') === 'EN') sisAct = 'EN'; } catch (e) {}
+const lin = f => [v => v * f, v => v / f];
 const UNI = {
-  T: { '°C': [v => v, v => v], '°F': [v => (v - 32) / 1.8, v => v * 1.8 + 32], K: [v => v - 273.15, v => v + 273.15] },
-  p: { atm: [v => v, v => v], Pa: [v => v / 101325, v => v * 101325], kPa: [v => v / 101.325, v => v * 101.325] },
-  F: { 'g/h': [v => v, v => v], 'g/s': [v => v * 3600, v => v / 3600], 'kg/h': [v => v * 1000, v => v / 1000] },
-  N: { 'mol/h': [v => v, v => v], 'mol/s': [v => v * 3600, v => v / 3600], 'kmol/h': [v => v * 1000, v => v / 1000] } };
-const uni = (s, k) => (s.u && s.u[k]) || Object.keys(UNI[k])[0];
+  T: { '°C': [v => v, v => v], '°F': [v => (v - 32) / 1.8, v => v * 1.8 + 32], K: [v => v - 273.15, v => v + 273.15], '°R': [v => (v - 491.67) / 1.8, v => (v + 273.15) * 1.8] },
+  p: { atm: lin(1), kPa: lin(1 / 101.325), Pa: lin(1 / 101325), bar: lin(1 / 1.01325), MPa: lin(1 / .101325), psi: lin(1 / 14.6959488), inHg: lin(1 / 29.9213), mmHg: lin(1 / 760) },
+  F: { 'g/h': lin(1), 'g/s': lin(3600), 'g/min': lin(60), 'g/día': lin(1 / 24), 'kg/h': lin(1000), 'kg/s': lin(3.6e6), 'kg/min': lin(6e4), 'kg/día': lin(1000 / 24), 'lb/h': lin(453.59237), 'lb/s': lin(453.59237 * 3600), 'lb/min': lin(453.59237 * 60), 'lb/día': lin(453.59237 / 24) },
+  N: { 'mol/h': lin(1), 'mol/s': lin(3600), 'mol/min': lin(60), 'mol/día': lin(1 / 24), 'kmol/h': lin(1000), 'kmol/s': lin(3.6e6), 'kmol/día': lin(1000 / 24), 'lbmol/h': lin(453.59237), 'lbmol/s': lin(453.59237 * 3600), 'lbmol/min': lin(453.59237 * 60), 'lbmol/día': lin(453.59237 / 24) },
+  Q: { 'kJ/h': lin(1), 'kJ/min': lin(60), 'kJ/s': lin(3600), 'kJ/día': lin(1 / 24), 'MJ/h': lin(1000), W: lin(3.6), kW: lin(3600), 'kcal/h': lin(4.184), 'kcal/min': lin(251.04), 'kcal/s': lin(15062.4), 'cal/s': lin(15.0624), 'Btu/h': lin(1.055056), 'Btu/min': lin(63.30336), 'Btu/s': lin(3798.2016), hp: lin(2684.5195) } };
+/* unidades que ofrece cada sistema (internamente todo se guarda en °C, atm, g/h, mol/h y kJ/h) */
+const SIS = {
+  SI: { T: ['°C', 'K'], p: ['atm', 'kPa', 'Pa', 'bar', 'MPa'], F: ['g/h', 'g/s', 'g/min', 'g/día', 'kg/h', 'kg/s', 'kg/min', 'kg/día'], N: ['mol/h', 'mol/s', 'mol/min', 'mol/día', 'kmol/h', 'kmol/s', 'kmol/día'], Q: ['kJ/h', 'kJ/min', 'kJ/s', 'kJ/día', 'MJ/h', 'kW', 'W', 'kcal/h', 'kcal/min', 'kcal/s', 'cal/s'] },
+  EN: { T: ['°F', '°R'], p: ['psi', 'atm', 'inHg', 'mmHg'], F: ['lb/h', 'lb/s', 'lb/min', 'lb/día', 'kg/h'], N: ['lbmol/h', 'lbmol/s', 'lbmol/min', 'lbmol/día', 'mol/h'], Q: ['Btu/h', 'Btu/min', 'Btu/s', 'hp'] } };
+const unidades = k => SIS[sisAct][k];
+const uni = (s, k) => { const l = unidades(k), u = s.u && s.u[k]; return u && l.includes(u) ? u : l[0]; };
 /* convierte entre la unidad elegida (i = 0 hacia la interna, 1 hacia la elegida) */
 const conv = (v, k, u, i) => { const n = v === '' || v == null ? NaN : Number(String(v).replace(',', '.')); return isFinite(n) ? String(+UNI[k][u][i](n).toPrecision(10)) : v ?? ''; };
 const red = v => String(+(+v).toPrecision(6));
@@ -643,13 +651,13 @@ function lienzo() {
     if (bp) { lineas += `<g data-e="${i}">`; union(pt, 'e' + i, !sale, ke, ' en'); lineas += '</g>'; }
     const rot = bp ? giro.get('e' + i) : 0;
     minX = Math.min(minX, x - 90); maxX = Math.max(maxX, x + (der ? 200 : 90)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 62);
-    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(e, `<text class="t${ke}" ${der ? 'x="26" y="-4"' : 'text-anchor="middle" y="25"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="15"' : 'text-anchor="middle" y="44"'}>${esc(Q == null ? 'Q = ?' : `Q = ${+Q.toFixed(1)} kJ/h`)}</text>`, der ? 22 : -75, der ? -18 : 13, 150, 52)}</g>`;
+    tarjetas += `<g data-e="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu en ${ke}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(e, `<text class="t${ke}" ${der ? 'x="26" y="-4"' : 'text-anchor="middle" y="25"'}>${esc(e.n)}</text><text ${dado(e) ? 'class="dato" ' : ''}${der ? 'x="26" y="15"' : 'text-anchor="middle" y="44"'}>${esc(Q == null ? 'Q = ?' : `Q = ${red(conv(Q, 'Q', uni(e, 'Q'), 1))} ${uni(e, 'Q')}`)}</text>`, der ? 22 : -75, der ? -18 : 13, 150, 52)}</g>`;
   });
   D.bloques.forEach(b => {
     const [x, y] = P(b.x, b.y), Q = R && calor(b);
     if (!b.tren && Q && Math.abs(Q) > .05 && !D.ener.some(e => e.b === b.id)) {
       const q = h ? [x, y + 110] : [x - 130, y];
-      linea(q, [x, y], false, 'm en'); caja(q[0], q[1], Q > 0 ? 'Q entra' : 'Q sale', [Math.abs(Q).toFixed(1) + ' kJ/h'], '', 'tm');
+      linea(q, [x, y], false, 'm en'); caja(q[0], q[1], Q > 0 ? 'Q entra' : 'Q sale', [red(conv(Math.abs(Q), 'Q', unidades('Q')[0], 1)) + ' ' + unidades('Q')[0]], '', 'tm');
     }
     /* en los evaporadores del tren: coeficiente U y área */
     const datos = b.tren ? [...(b.U ? [`U = ${b.U} W/m²·K`] : []), ...(R && R.trenes ? [`A = ${R.trenes.get(b.tren).Am.toFixed(1)} m²`] : [])] : [];
@@ -829,7 +837,7 @@ function hojaCorriente(s, tab = 'cond') {
   const i = D.corr.indexOf(s), r = R && R[i], pct = uni0(s) === 'pct';
   const ver = s.ver || { F: true };
   const calculado = k => { const v = k === 'F' ? masa(i) : k === 'N' ? molar(i) : termo(i)[k]; return v != null && isFinite(v) ? red(conv(v, k, uni(s, k), 1)) : '<vacío>'; };
-  const fila = (t, k) => `<tr><td>${t}</td><td style="white-space:nowrap"><input data-f="${k}" inputmode="decimal" class="calc" value="${esc(vacio(s[k]) ? '' : red(conv(s[k], k, uni(s, k), 1)) === 'NaN' ? s[k] : red(conv(s[k], k, uni(s, k), 1)))}" placeholder="${esc(calculado(k))}" style="width:100px"> <select data-u="${k}" style="width:84px">${Object.keys(UNI[k]).map(u => `<option${u === uni(s, k) ? ' selected' : ''}>${u}</option>`).join('')}</select></td></tr>`;
+  const fila = (t, k) => `<tr><td>${t}</td><td style="white-space:nowrap"><input data-f="${k}" inputmode="decimal" class="calc" value="${esc(vacio(s[k]) ? '' : red(conv(s[k], k, uni(s, k), 1)) === 'NaN' ? s[k] : red(conv(s[k], k, uni(s, k), 1)))}" placeholder="${esc(calculado(k))}" style="width:100px"> <select data-u="${k}" style="width:84px">${unidades(k).map(u => `<option${u === uni(s, k) ? ' selected' : ''}>${u}</option>`).join('')}</select></td></tr>`;
   const estado = () => {
     const t = comp(s).some(vacio) && !r ? 'Composiciones desconocidas' : vacio(s.F) && vacio(s.N) && !r ? 'Flujo desconocido' : termo(i).T == null ? 'Temperatura desconocida' : 'OK';
     return `<div class="${t === 'OK' ? 'ok' : 'warn'}">${t}</div>`;
@@ -867,6 +875,7 @@ function hojaCorriente(s, tab = 'cond') {
 const uni0 = s => (s.u && s.u.x) || 'uno';
 /* cambiar de unidad: el número escrito se conserva y pasa a leerse en la nueva unidad */
 function cambiarUnidad(k, u) {
+  if (k === 'Q') { const e = D.ener[$('#hoja').dataset.e]; if (!e) return; if (!vacio(e.Q)) e.Q = conv(conv(e.Q, 'Q', uni(e, 'Q'), 1), 'Q', u, 0); e.u = { ...(e.u || {}), Q: u }; R = null; guardar(); return hojaEnergia(e); }
   const s = D.corr[$('#hoja').dataset.s];
   if (k !== 'x' && !vacio(s[k])) s[k] = conv(conv(s[k], k, uni(s, k), 1), k, u, 0);
   s.u = { ...(s.u || {}), [k]: u }; R = k === 'x' ? R : null; guardar(); hojaCorriente(s, k === 'x' ? 'comp' : 'cond');
@@ -879,12 +888,12 @@ function normalizar() {
 function hojaEnergia(s) {
   const i = D.ener.indexOf(s), Qc = qEner(s);
   hoja(`<h2>Corriente de energía: ${esc(s.n)}</h2>${campo('Nombre', 'n', s.n)}
-  <label class="campo">Calor Q (kJ/h)<input data-f="Q" class="calc" value="${esc(s.Q)}" placeholder="${vacio(s.Q) && Qc != null ? +Qc.toFixed(2) : '<vacío>'}"></label>
+  <label class="campo">Calor Q<span style="white-space:nowrap"><input data-f="Q" class="calc" inputmode="decimal" value="${esc(vacio(s.Q) ? '' : isFinite(num(s.Q)) ? red(conv(s.Q, 'Q', uni(s, 'Q'), 1)) : s.Q)}" placeholder="${vacio(s.Q) && Qc != null ? red(conv(Qc, 'Q', uni(s, 'Q'), 1)) : '<vacío>'}" style="width:100px"> <select data-u="Q" style="width:92px">${unidades('Q').map(u => `<option${u === uni(s, 'Q') ? ' selected' : ''}>${u}</option>`).join('')}</select></span></label>
   <small>Positivo: entra calor al bloque · Negativo: sale calor. Vacío: se calcula al simular.</small>
   <label class="campo">Bloque<select data-eb="1"><option value="0">Sin conectar</option>${D.bloques.map(b => `<option value="${b.id}"${s.b === b.id ? ' selected' : ''}>${esc(b.n)}</option>`).join('')}</select></label>
   <div class="${s.b ? 'ok' : 'warn'}">${s.b ? 'OK' : 'Sin conectar: arrástrala sobre un bloque'}</div><button class="grande" data-d="cerrar">Cerrar</button>`);
   $('#hoja').dataset.e = i;
-  $('#hoja').oninput = e => { const k = e.target.dataset.f; if (!k) return; s[k] = e.target.value; if (k !== 'n') R = null; guardar(); };
+  $('#hoja').oninput = e => { const k = e.target.dataset.f; if (!k) return; s[k] = k === 'Q' && e.target.value.trim() !== '' ? conv(e.target.value, 'Q', uni(s, 'Q'), 0) : e.target.value; if (k !== 'n') R = null; guardar(); };
 }
 function simular() {
   try { R = resolverTodo(); } catch (e) { R = null; pintar(); return e.message; }
@@ -896,9 +905,9 @@ function resultados() {
   const ent = D.corr.reduce((t, s, i) => t + (s.de ? 0 : R[i].F), 0), sal = D.corr.reduce((t, s, i) => t + (s.a ? 0 : R[i].F), 0);
   if (D.trenes.length && D.corr.every(c => c.tren) && D.bloques.some(b => b.tren)) return hojaEfecto(D.bloques.find(b => b.tren));
   hoja(`<h2>Resultados</h2>${R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x > 1.000001)) ? '<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>' : `<div class="ok">✓ Balance cerrado: entra ${ent.toFixed(1)} = sale ${sal.toFixed(1)} ${D.unidad}</div>`}
-  ${D.corr.map((s, i) => s.tren ? '' : `<div class="card"><h3>${esc(s.n + (s.rol === 'V' ? ' · vapor' : s.rol === 'L' ? ' · líquido' : ''))}</h3>${fila('Flujo', R[i].F.toFixed(2) + ' ' + D.unidad, !vacio(s.F))}${R[i].T == null ? '' : fila('Temperatura', +R[i].T.toFixed(2) + ' °C', !vacio(s.T))}${R[i].p == null ? '' : fila('Presión', +R[i].p.toFixed(3) + ' atm', !vacio(s.p))}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4), !vacio(s.x[j]))).join('')}</div>`).join('')}
+  ${D.corr.map((s, i) => s.tren ? '' : `<div class="card"><h3>${esc(s.n + (s.rol === 'V' ? ' · vapor' : s.rol === 'L' ? ' · líquido' : ''))}</h3>${fila('Flujo', red(conv(R[i].F * (D.unidad === 'g/h' ? 1 : 1000), 'F', uni(s, 'F'), 1)) + ' ' + uni(s, 'F'), !vacio(s.F))}${R[i].T == null ? '' : fila('Temperatura', red(conv(R[i].T, 'T', uni(s, 'T'), 1)) + ' ' + uni(s, 'T'), !vacio(s.T))}${R[i].p == null ? '' : fila('Presión', red(conv(R[i].p, 'p', uni(s, 'p'), 1)) + ' ' + uni(s, 'p'), !vacio(s.p))}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4), !vacio(s.x[j]))).join('')}</div>`).join('')}
   ${R.ext && R.ext.length ? `<div class="card"><h3>Avance de reacciones</h3>${R.ext.map(o => fila(o.n, +o.v.toFixed(4) + uMol())).join('')}</div>` : ''}
-  <div class="card"><h3>Energía</h3>${D.bloques.filter(b => !b.tren).map(b => { const Q = calor(b); return fila(b.n, Q === null ? 'sin datos' : Q.toFixed(1) + ' kJ/h'); }).join('')}<small>Q positivo = se aporta calor. Alimentos con Cp aproximado.</small></div>`);
+  <div class="card"><h3>Energía</h3>${D.bloques.filter(b => !b.tren).map(b => { const Q = calor(b); return fila(b.n, Q === null ? 'sin datos' : red(conv(Q, 'Q', unidades('Q')[0], 1)) + ' ' + unidades('Q')[0]); }).join('')}<small>Q positivo = se aporta calor. Alimentos con Cp aproximado.</small></div>`);
   $('#hoja').oninput = null;
 }
 
@@ -994,6 +1003,7 @@ function estado() {
   const act = (sel, on) => document.querySelectorAll(sel).forEach(b => b.disabled = !on);
   act('.req-ab', ab); act('.req-c', ab && nc); act('.req-s', ab && nc && md);
   document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = !ab || !hist.length);
+  $('#bsis').textContent = sisAct === 'EN' ? 'Sistema: Inglés' : 'Sistema: Internacional';
   $('#bcrear .est').classList.toggle('ok', ab); $('#bcomp .est').classList.toggle('ok', ab && nc); $('#bmod .est').classList.toggle('ok', ab && md);
   $('#tbtitulo').textContent = D.nombre || 'TermoBalance';
 }
@@ -1043,7 +1053,7 @@ function abrirArchivo() {
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><h2 id="tbtitulo"></h2><button class="ib" data-d="tema" id="btema" title="Modo día / noche"></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Hoja de cálculo</button></div></div>
 <div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos"><option value="1">1 ef.</option><option value="2">2 ef.</option><option value="3" selected>3 ef.</option></select></div></div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="resolver">▶ Simular</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
-document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><div id="ext"></div><p id="dsub"></p></aside>`);
+document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const ETQ = { tablas: 'Tablas de vapor', psat: 'Ec. de Antoine', balance: 'Cálculo de Entalpías', fav: 'Favoritos' };
 const navOrig = ['tablas', 'psat', 'balance', 'fav'].map(v => document.querySelector(`nav button[data-v="${v}"]`)).filter(Boolean);
@@ -1188,6 +1198,8 @@ const clic = e => {
   if (d === 'zfit') { vista = null; lienzo(); verZoom(); }
   if (['rdel', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
   if (d === 'tab') pestana(v, t.dataset.s);
+  if (d === 'sis') hoja(`<h2>Sistema de unidades</h2><button class="grande" data-d="sisset" data-o="SI">${sisAct === 'SI' ? '✓ ' : ''}Sistema Internacional</button><button class="grande" data-d="sisset" data-o="EN">${sisAct === 'EN' ? '✓ ' : ''}Sistema Inglés</button><small>Internacional: °C, K, kPa, kg, mol, kJ, kcal, W… · Inglés: °F, °R, psi, lb, lbmol, Btu, hp… Después, cada flecha puede usar otra unidad dentro del sistema elegido.</small>`);
+  if (d === 'sisset') { sisAct = v; try { localStorage.setItem('ent_sis', v); } catch (e) {} cerrar(); estado(); if (pest === 'sim') pintar(); }
   if (d === 'guardarf') guardarArchivo();
   if (d === 'abrirf') confirmarCambio(abrirArchivo);
   if (d === 'crear') confirmarCambio(crearSim);
@@ -1328,8 +1340,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.4</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.4</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.5</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.5</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
