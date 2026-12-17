@@ -366,18 +366,18 @@ function reacAccion(d, v) {
   vistaReac();
 }
 let abierto = false;
-const menu = () => { $('#sub').classList.toggle('abierto', abierto); $('#bprop').textContent = abierto ? 'Propiedades ▴' : 'Propiedades ▾'; };
+const menu = () => { const sb = $('#sub'); sb.classList.toggle('abierto', abierto); sb.style.cssText = `display:${abierto ? 'flex' : 'none'};flex-direction:column;gap:6px;margin-left:18px;position:static;visibility:visible;height:auto;overflow:visible`; $('#bprop').textContent = abierto ? 'Propiedades ▴' : 'Propiedades ▾'; };
 function pestana(p) {
   pest = p === 'sim' && !D.comps.length ? 'comp' : p;
   $('#diag').dataset.tab = pest;
   abierto = pest === 'comp' || pest === 'reac'; menu();
   document.querySelectorAll('#diag [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   $('#bprop').classList.toggle('on', abierto);
-  if (pest === 'menu') aviso('Elige Propiedades o Simulación · v12');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Propiedades · Añadir componentes · v12' : 'Propiedades · Añadir reacciones · v12'); } else pintar();
+  if (pest === 'menu') aviso('Elige Propiedades o Simulación · v13');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Propiedades · Añadir componentes · v13' : 'Propiedades · Añadir reacciones · v13'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><div class="mnu"><button class="pill" id="bprop" data-d="mprop">Propiedades ▾</button><div class="sub" id="sub"><button class="btn" data-d="tab" data-o="comp">Añadir componentes</button><button class="btn" data-d="tab" data-o="reac">Añadir reacciones</button></div><button class="pill" data-d="tab" data-o="sim">Simulación</button></div><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><div class="mnu"><button class="pill" id="bprop" data-d="mprop">Propiedades ▾</button><div class="menu-sub" id="sub"><button class="btn" data-d="tab" data-o="comp">Añadir componentes</button><button class="btn" data-d="tab" data-o="reac">Añadir reacciones</button></div><button class="pill" data-d="tab" data-o="sim">Simulación</button></div><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
 <div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
 document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');

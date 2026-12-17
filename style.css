@@ -107,3 +107,6 @@ small{color:#6b7a87}
 .sub{display:none;flex-direction:column;gap:6px;margin-left:18px}
 .sub.abierto{display:flex}
 #diag[data-tab=menu] :is(#lz,footer,.res,.zoom,#msgs,#compv){display:none}
+
+/* v13 */
+.menu-sub .btn{text-align:left;font-size:14px}.menu-sub .btn.on{background:#0f6a8f;color:#fff}
