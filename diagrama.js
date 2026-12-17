@@ -620,8 +620,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v28');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v28' : 'Añadir reacciones · v28'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes' : 'Añadir reacciones'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
@@ -856,5 +856,11 @@ function aspecto() {
 }
 aspecto();
 pestana('menu');
+/* el menú abre desplegado; el logo se muestra un momento al entrar; la versión queda siempre abajo */
+$('#side').classList.add('ab');
+document.title = 'TermoBalance';
+document.body.insertAdjacentHTML('beforeend', `<div id="version">TermoBalance · Versión 2.0</div><div id="portada"><svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1><p>Balances de materia y energía</p></div>`);
+setTimeout(() => $('#portada').classList.add('fin'), 1600);
+setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
 })();
