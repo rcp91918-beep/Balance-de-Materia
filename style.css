@@ -210,3 +210,6 @@ body.sinmenu .zoom{top:56px;left:10px}
 /* ---------- v24: botón Simular amarillo / verde ---------- */
 #side .pill[data-d=resolver],#diag .acciones [data-d=resolver]{background:#facc15!important;color:#1f2937!important}
 #side .pill[data-d=resolver].listo,#diag .acciones [data-d=resolver].listo{background:#15803d!important;color:#fff!important}
+
+/* ---------- v26: ficha del componente ---------- */
+#compv tr[data-comp]{cursor:pointer;touch-action:manipulation;user-select:none}
