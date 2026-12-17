@@ -301,18 +301,18 @@ function reacBloque(b) {
 }
 function enerBloque(b) {
   return `<div class="col" style="min-height:0;margin-bottom:8px"><h3>Entradas de energía (opcional)</h3>${D.ener.map((e, i) => e.b === b.id ? `<div class="item"><button class="nombre" data-d="ener" data-o="${i}">${esc(e.n)}</button><button class="x" data-d="soltarE" data-o="${i}" title="Desconectar">×</button></div>` : '').join('')}
-  <input data-con="ene" list="l-ene" placeholder="<< Energía >>" autocomplete="off"><datalist id="l-ene">${D.ener.filter(e => !e.b).map(e => `<option value="${esc(e.n)}">`).join('')}</datalist></div>`;
+  <select data-con="ene" style="width:100%"><option value="">&lt;&lt; Energía &gt;&gt;</option>${D.ener.filter(e => !e.b).map(e => `<option value="${esc(e.n)}">${esc(e.n)}</option>`).join('')}<option value="+">+ Nueva energía</option></select></div>`;
 }
 function hojaBloque(b, nota = '', bien = false) {
   const columna = (k, titulo) => {
     const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
     const libres = D.corr.filter(c => !c[mio] && c[otro] !== b.id);
     return `<div class="col"><h3>${titulo}</h3>${D.corr.map((c, i) => c[mio] === b.id ? `<div class="item"><button class="nombre" data-d="corr" data-o="${i}">${esc(c.n)}</button><button class="x" data-d="soltar" data-o="${k}:${i}" title="Desconectar">×</button></div>` : '').join('')}
-    <input data-con="${k}" list="l-${k}" placeholder="<< Corriente >>" autocomplete="off"><datalist id="l-${k}">${libres.map(c => `<option value="${esc(c.n)}">`).join('')}</datalist></div>`;
+    <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
   const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
   hoja(`<h2>${TIPOS[b.t][0]}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
-  <small>Elige una corriente de la lista o escribe un número o letra nuevo y presiona Enter.</small>
+  <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
   ${reacBloque(b)}
   <div class="${!bien && (falta || nota) ? 'mal' : 'ok'}">${esc(nota || falta || 'OK')}</div>
@@ -331,6 +331,7 @@ function hojaBloque(b, nota = '', bien = false) {
 /* conecta una corriente existente al bloque o crea una nueva con ese nombre */
 function asignar(b, k, nombre) {
   if (!nombre) return;
+  if (nombre === '+') { const l = k === 'ene' ? D.ener : D.corr, pre = k === 'ene' ? 'Q' : ''; let n = 1; while (l.some(z => z.n === pre + n)) n++; nombre = pre + n; }
   if (k === 'ene') {
     let e = D.ener.find(z => z.n === nombre);
     if (e && e.b) return hojaBloque(b, `La corriente ${nombre} ya está conectada.`);
@@ -466,14 +467,14 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v21');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v21' : 'Añadir reacciones · v21'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v22');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v22' : 'Añadir reacciones · v22'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
 <div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
-document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button class="pill" data-d="tab" data-o="comp">Añadir componentes</button><button class="pill" data-d="tab" data-o="reac">Añadir reacciones</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><button class="pill res" data-d="paleta" id="bpal"></button><button class="pill" data-d="tema" id="btema"></button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
+document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" data-d="tab" data-o="comp">Añadir componentes</button><button class="pill" data-d="tab" data-o="reac">Añadir reacciones</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><button class="pill res" data-d="paleta" id="bpal"></button><button class="pill" data-d="tema" id="btema"></button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const navOrig = [...document.querySelectorAll('nav button')].filter(b => !/balance/i.test(b.textContent));
 $('#ext').innerHTML = navOrig.map((b, i) => `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`).join('');
@@ -678,7 +679,10 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => ventana = null);
 let eraAncho = ancho();
 addEventListener('resize', () => { if (ancho() !== eraAncho) { eraAncho = ancho(); vista = null; } if (!$('#diag').hidden && pest === 'sim') lienzo(); });
-$('#burger').onclick = () => $('#side').classList.toggle('ab');
+/* el menú se oculta con ◀ y vuelve con ☰; al abrir la página siempre está visible */
+const menuVisible = v => { document.body.classList.toggle('sinmenu', !v); if (!v) $('#side').classList.remove('ab'); if (!$('#diag').hidden && pest === 'sim') { vista = null; lienzo(); } };
+$('#bocultar').onclick = () => menuVisible(false);
+$('#burger').onclick = () => { menuVisible(true); $('#side').classList.toggle('ab'); };
 $('#diag').addEventListener('pointerdown', () => $('#side').classList.remove('ab'));
 /* paleta visible u oculta y modo día / noche (se recuerdan en este navegador) */
 const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };

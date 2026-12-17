@@ -194,3 +194,15 @@ path.m{stroke:var(--azul)}path.n{stroke:var(--rojo)}#p-m path{fill:var(--azul)}#
 #msgs{max-height:44px;width:240px;font-size:11px;padding:4px 8px}
 .zoom{top:6px;gap:4px}.zoom button{width:32px;height:32px}
 }
+
+/* ---------- v22: menú ocultable y pantalla inicial en blanco ---------- */
+#bocultar{align-self:flex-end;flex:none;width:36px;height:30px;border:1px solid var(--borde);border-radius:10px;background:var(--boton);color:var(--texto);font-size:13px}
+body.sinmenu{--lado:0px;padding-left:0}
+body.sinmenu #side{transform:translateX(-100%)}
+body.sinmenu #diag{left:0}
+body.sinmenu #burger{display:block}
+body.sinmenu header{padding-left:62px}
+body.sinmenu .zoom{top:56px;left:10px}
+#diag[data-tab=menu]{background:#fff}
+#diag[data-tab=menu] #inicio{display:none}
+@media (min-width:700px) and (max-height:520px){#side{padding-top:6px;gap:6px}}
