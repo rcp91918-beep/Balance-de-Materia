@@ -49,7 +49,7 @@ function resolver() {
     if (b.t === 'rea' && !mias.length) ecs.push(bal(() => 1)); /* sin reacciones solo se conserva la masa total */
     else if (b.t === 'rea') {
       /* con reacciones: balance por componente con el avance (mol/h) de cada reacción como incógnita */
-      const xis = mias.map(r => { const f = v('', 1, 'avance'); nombres.pop(); exts.push({ n: `${r.n} en ${b.n}`, f }); return f; });
+      const xis = mias.map(r => { const f = v('', 1, 'avance'); nombres.pop(); exts.push({ n: `${r.n} en ${b.n}`, r: r.n, b: b.id, f }); return f; });
       D.comps.forEach((c, j) => { const e = DATOS.especies.find(zz => zz.n === c);
         ecs.push(q => bal((i, qq) => S[i].x[j](qq))(q) + (e ? mias.reduce((t, r, k) => t + (r.nu[c] || 0) * e.pm * xis[k](q), 0) : 0)); });
       /* conversión dada: avance·|coef|·PM = X · masa del reactivo base que entra */
@@ -78,7 +78,7 @@ function resolver() {
   }
   if (ecs.some(e => Math.abs(e(q)) > 1e-6 * esc0)) throw new Error('No se encontró solución: revisa los datos.');
   const out = S.map(s => ({ F: s.F(q), x: s.x.map(f => f(q)) }));
-  out.ext = exts.map(o => ({ n: o.n, v: o.f(q) }));
+  out.ext = exts.map(o => ({ n: o.n, r: o.r, b: o.b, v: o.f(q) }));
   return out;
 }
 /* reactivo sobre el que se define la conversión */
@@ -86,14 +86,25 @@ const base = (r, d) => r.nu[d.c] < 0 ? d.c : Object.keys(r.nu).find(c => r.nu[c]
 /* Cp de alimentos en kJ/kg·K según el nombre del componente (valores aproximados a 25 °C) */
 const cp = n => /agua|vinagre/i.test(n) ? 4.18 : /grasa|aceite/i.test(n) ? 2.0 : /prote/i.test(n) ? 2.0 : /lactosa|az[uú]car|carbo/i.test(n) ? 1.55 : /ceniza|sal/i.test(n) ? 1.1 : 4.18;
 function calor(b) {
-  if (b.t === 'rea') return null;
-  let Q = 0;
+  let Q = 0, T0 = null;
+  if (b.t === 'rea') {
+    if (!R) return null;
+    /* calor de reacción: avance × ΔH° */
+    for (const o of R.ext.filter(o => o.b === b.id)) {
+      const H = dH(b, D.reac.find(r => r.n === o.r)); if (H === null) return null;
+      Q += o.v * H * (D.unidad === 'g/h' ? 1 : 1000);
+    }
+    /* sin temperaturas: entrada a 25 °C y salida a la misma temperatura que la entrada */
+    const t = R.filter((r, i) => D.corr[i].a === b.id && r.T != null).map(r => r.T);
+    T0 = t.length ? t.reduce((x, y) => x + y) / t.length : 25;
+  }
   for (const [i, s] of D.corr.entries()) {
     const sg = s.de === b.id ? 1 : s.a === b.id ? -1 : 0; if (!sg) continue;
-    if (R[i].T == null) return null;
-    const T = R[i].T, m = R[i].F / (D.unidad === 'g/h' ? 1000 : 1);
+    const T = R[i].T ?? T0; if (T == null) return null;
+    const m = R[i].F / (D.unidad === 'g/h' ? 1000 : 1);
     for (const [j, c] of D.comps.entries()) {
       const x = R[i].x[j]; if (Math.abs(x) < 1e-9) continue;
+      if (T === 25 && !s.vap) continue;
       const e = DATOS.especies.find(z => z.n === c);
       try { Q += sg * m * x * (e ? (Motor.entalpia(c, T, s.vap ? 'g' : 'auto') - Motor.entalpia(c, 25, 'auto')) * 1000 / e.pm : cp(c) * (T - 25)); }
       catch (err) { return null; }
@@ -101,6 +112,17 @@ function calor(b) {
   }
   return Q;
 }
+/* entalpías de formación estándar a 25 °C, kJ/mol, en la fase normal a 25 °C */
+const HF = { agua:-285.83, oxigeno:0, hidrogeno:0, nitrogeno:0, cloro:0, carbono:0, 'monoxido de carbono':-110.53, 'dioxido de carbono':-393.51,
+  metano:-74.6, etano:-84, propano:-103.8, butano:-125.7, 'n-butano':-125.7, etileno:52.4, eteno:52.4, acetileno:227.4, propileno:20, propeno:20,
+  'n-hexano':-198.7, hexano:-198.7, ciclohexano:-156.4, benceno:49.1, tolueno:12.4, metanol:-239.2, etanol:-277.6, glicerol:-669.6, glicerina:-669.6,
+  formaldehido:-108.6, acetaldehido:-192.2, acetona:-248.4, 'acido acetico':-484.3, glucosa:-1273.3, sacarosa:-2226,
+  amoniaco:-45.9, 'oxido nitrico':91.3, 'dioxido de nitrogeno':33.2, 'dioxido de azufre':-296.8, 'trioxido de azufre':-395.7,
+  'sulfuro de hidrogeno':-20.6, 'cloruro de hidrogeno':-92.3, 'acido sulfurico':-814, 'hidroxido de sodio':-425.8 };
+const hf = c => HF[c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()];
+const dHtabla = r => Object.keys(r.nu).every(c => hf(c) !== undefined) ? +Object.entries(r.nu).reduce((t, [c, k]) => t + k * hf(c), 0).toFixed(2) : null;
+/* el valor escrito en el reactor manda sobre el de la tabla */
+function dH(b, r) { const v = ((b.conv || {})[r.n] || {}).H; return !vacio(v) && isFinite(num(v)) ? num(v) : dHtabla(r); }
 /* corrientes de energía: Q (kJ/h, + entra al bloque) dado por el usuario o calculado */
 const dado = e => !vacio(e.Q) && isFinite(num(e.Q));
 function qdado(b) {
@@ -261,7 +283,8 @@ function reacBloque(b) {
     const on = !b.reac || b.reac.includes(r.n), d = (b.conv || {})[r.n] || {}, react = Object.keys(r.nu).filter(c => r.nu[c] < 0);
     return `<div style="margin-bottom:8px"><label><input type="checkbox" data-rx="${esc(r.n)}"${on ? ' checked' : ''}> <b>${esc(r.n)}</b>: ${esc(eqn(r))}</label>
     <label class="campo">Conversión (%)<input data-cv="${esc(r.n)}" inputmode="decimal" value="${esc(d.X ?? '')}" placeholder="Ej. 80"></label>
-    <label class="campo">del reactivo<select data-cb="${esc(r.n)}">${react.map(c => `<option${c === base(r, d) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label></div>`;
+    <label class="campo">del reactivo<select data-cb="${esc(r.n)}">${react.map(c => `<option${c === base(r, d) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <label class="campo">ΔH (kJ/mol)<input data-dh="${esc(r.n)}" value="${esc(d.H ?? '')}" placeholder="${dHtabla(r) ?? 'escribir valor'}"></label></div>`;
   }).join('');
   return `<div class="card"><h3>Reacciones</h3>${filas || '<small>Aún no hay reacciones creadas.</small><br>'}<button class="btn" data-d="nuevareac">+ Añadir reacción</button></div>`;
 }
@@ -285,7 +308,8 @@ function hojaBloque(b, nota = '', bien = false) {
   <details><summary>Cambiar tipo de bloque</summary><div class="tipos">${Object.keys(TIPOS).map(t => `<button data-d="tipo" data-o="${t}" class="${b.t === t ? 'on' : ''}">${icono(t)}<br>${TIPOS[t][0]}</button>`).join('')}</div></details>
   <button class="grande" data-d="simbloque">Simular</button><button class="btn" data-d="cerrar">Cerrar</button>`);
   $('#hoja').oninput = e => {
-    const t = e.target, { f, rx, cv, cb } = t.dataset;
+    const t = e.target, { f, rx, cv, cb, dh } = t.dataset;
+    if (dh) { b.conv = b.conv || {}; (b.conv[dh] = b.conv[dh] || {}).H = t.value; R = null; }
     if (f === 'n') b.n = t.value;
     if (rx) { const sel = b.reac || D.reac.map(r => r.n); b.reac = t.checked ? [...new Set([...sel, rx])] : sel.filter(n => n !== rx); R = null; }
     if (cv || cb) { b.conv = b.conv || {}; const d = b.conv[cv || cb] = b.conv[cv || cb] || {}; d[cv ? 'X' : 'c'] = t.value; R = null; }
@@ -424,8 +448,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v16');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v16' : 'Añadir reacciones · v16'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v17');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v17' : 'Añadir reacciones · v17'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
