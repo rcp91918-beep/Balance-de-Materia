@@ -235,3 +235,8 @@ b.dato{color:var(--dato)}
 #version{position:fixed;left:0;right:0;bottom:0;z-index:20;height:20px;line-height:20px;text-align:center;font-size:11px;background:var(--barra);color:var(--texto);border-top:1px solid var(--borde);pointer-events:none}
 body,body.sinmenu{padding-bottom:20px}
 #diag,#side,#hoja{bottom:20px}
+
+/* ---------- versión 2.1: logo en la pantalla vacía ---------- */
+#diag[data-tab=menu] #inicio{display:flex;flex-direction:column;gap:12px;color:#6b7280}
+#inicio h1{font-size:34px;color:#1f2937}#inicio span{color:#1e88e5}
+@media (max-width:699px){body:has(#side.ab) #inicio{visibility:hidden}}
