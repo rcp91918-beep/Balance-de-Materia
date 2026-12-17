@@ -83,3 +83,13 @@ small{color:#6b7a87}
 .btn:disabled{opacity:.4}
 #reacv{grid-column:1/-1}
 @media (min-width:700px){.lineas{grid-template-columns:1fr 1fr}}
+
+/* ---------- v10: menú Propiedades / Simulación ---------- */
+#diag header{z-index:8}
+.mnu{position:relative;display:flex;gap:8px;align-items:flex-start;margin-bottom:4px}
+.mnu .pill.on{background:#e3f1f9!important}
+.sub{position:absolute;top:44px;left:0;z-index:9;background:#fff;border-radius:12px;padding:8px;box-shadow:0 6px 20px #0004;display:flex;flex-direction:column;gap:6px;min-width:210px}
+.sub .btn{text-align:left;font-size:14px}.sub .btn.on{background:#0f6a8f;color:#fff}
+#diag[data-tab=reac] :is(#lz,footer,.res,.zoom,#msgs){display:none}
+#diag[data-tab=reac] #compv{display:grid}
+#diag[data-tab=reac] #compv>.card:not(#reacv),#diag[data-tab=comp] #reacv{display:none}

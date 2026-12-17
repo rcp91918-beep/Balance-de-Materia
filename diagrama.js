@@ -368,12 +368,12 @@ function reacAccion(d, v) {
 function pestana(p) {
   pest = p === 'sim' && !D.comps.length ? 'comp' : p;
   $('#diag').dataset.tab = pest;
-  document.querySelectorAll('#diag .tab').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
-  if (pest === 'comp') { vistaComps(); aviso('Propiedades: componentes y reacciones · v9'); } else pintar();
+  document.querySelectorAll('#diag [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
+  $('[data-d=mprop]').classList.toggle('on', pest !== 'sim');
+  if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Propiedades · Lista de componentes · v10' : 'Propiedades · Reacciones · v10'); } else pintar();
 }
-
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><button class="tab" data-d="tab" data-o="comp">Propiedades</button><button class="tab" data-d="tab" data-o="sim">Simulación</button><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><div class="mnu"><button class="pill" data-d="mprop">Propiedades ▾</button><button class="pill" data-d="tab" data-o="sim">Simulación</button><div class="sub" id="sub" hidden><button class="btn" data-d="tab" data-o="comp">Lista de componentes</button><button class="btn" data-d="tab" data-o="reac">Añadir reacciones</button></div></div><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
 <div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
 document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');
@@ -454,7 +454,7 @@ addEventListener('pointerup', e => {
   if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : a.e ? hojaEnergia(a.o) : hojaCorriente(a.o));
 });
 $('#diag').addEventListener('click', e => {
-  const t = e.target.closest('[data-d]'); if (!t) return;
+  const t = e.target.closest('[data-d]'); if (!e.target.closest('.mnu')) $('#sub').hidden = true; if (!t) return;
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
@@ -474,7 +474,8 @@ $('#diag').addEventListener('click', e => {
   if (d === 'zmas' || d === 'zmenos') { const r = $('#lz').getBoundingClientRect(); zoom(r.left + r.width / 2, r.top + r.height / 2, d === 'zmas' ? .8 : 1.25); }
   if (d === 'zfit') { vista = null; lienzo(); }
   if (['rterm', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
-  if (d === 'tab') pestana(v);
+  if (d === 'mprop') $('#sub').hidden = !$('#sub').hidden;
+  if (d === 'tab') { $('#sub').hidden = true; pestana(v); }
   if (d === 'add') ponerComps([...D.comps, v]);
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
 });
