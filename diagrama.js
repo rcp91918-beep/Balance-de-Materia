@@ -224,9 +224,10 @@ function mensajes() {
 function cambio() { R = null; guardar(); pintar(); }
 
 /* ---------- hojas ---------- */
-const hoja = h => { $('#hoja').innerHTML = `<div class="panel"><button class="x cerrar" data-d="cerrar">×</button>${h}</div>`; $('#hoja').hidden = false; };
+let posHoja = null, mueve = null;
+const hoja = h => { $('#hoja').innerHTML = `<div class="panel"><div class="agarre">⠿ Mantén pulsado para mover</div><button class="x cerrar" data-d="cerrar">×</button>${h}</div>`; $('#hoja').hidden = false; if (posHoja) Object.assign($('#hoja .panel').style, posHoja); };
 /* consultar una hoja NO invalida la simulación: cada edición que cambia datos ya hace R = null */
-const cerrar = () => { $('#hoja').hidden = true; guardar(); pintar(); };
+const cerrar = () => { $('#hoja').hidden = true; posHoja = null; guardar(); pintar(); };
 const campo = (t, k, v, ph = '') => `<label class="campo">${t}<input data-f="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
 function hojaBloque(b, nota = '', bien = false) {
   const columna = (k, titulo) => {
@@ -369,21 +370,22 @@ let abierto = false;
 const menu = () => { const sb = $('#sub'); sb.classList.toggle('abierto', abierto); sb.style.cssText = `display:${abierto ? 'flex' : 'none'};flex-direction:column;gap:6px;margin-left:18px;position:static;visibility:visible;height:auto;overflow:visible`; $('#bprop').textContent = abierto ? 'Propiedades ▴' : 'Propiedades ▾'; };
 function pestana(p) {
   pest = p === 'sim' && !D.comps.length ? 'comp' : p;
-  $('#diag').dataset.tab = pest;
+  $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   abierto = pest === 'comp' || pest === 'reac'; menu();
-  document.querySelectorAll('#diag [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
+  document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
+  document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
   $('#bprop').classList.toggle('on', abierto);
-  if (pest === 'menu') aviso('Elige Propiedades o Simulación · v13');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Propiedades · Añadir componentes · v13' : 'Propiedades · Añadir reacciones · v13'); } else pintar();
+  if (pest === 'menu') aviso('Elige Propiedades o Simulación · v14');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Propiedades · Añadir componentes · v14' : 'Propiedades · Añadir reacciones · v14'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><div class="mnu"><button class="pill" id="bprop" data-d="mprop">Propiedades ▾</button><div class="menu-sub" id="sub"><button class="btn" data-d="tab" data-o="comp">Añadir componentes</button><button class="btn" data-d="tab" data-o="reac">Añadir reacciones</button></div><button class="pill" data-d="tab" data-o="sim">Simulación</button></div><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
-<div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
+<div id="inicio">Elige una opción del menú de la izquierda: Propiedades o Simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#a5204a"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
 <div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="deshacer">Deshacer</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
-document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');
-/* la ventana Balance ya no se usa: se oculta del menú inferior (sin quitarla, para no mover los índices de app.js) */
-document.querySelectorAll('nav button').forEach(b => { if (b.id !== 'navDiag' && /balance/i.test(b.textContent)) b.hidden = true; });
-$('#navDiag').onclick = () => { $('#diag').hidden = false; pestana('menu'); };
+document.body.insertAdjacentHTML('beforeend', `<button id="burger" aria-label="Menú">☰</button><aside id="side"><button class="pill" id="bprop" data-d="mprop">Propiedades ▾</button><div class="menu-sub" id="sub"><button class="btn" data-d="tab" data-o="comp">Añadir componentes</button><button class="btn" data-d="tab" data-o="reac">Añadir reacciones</button></div><button class="pill" data-d="tab" data-o="sim">Simulación</button><button class="pill res" data-d="resolver">▶ Simular</button><hr><div id="ext"></div><p id="dsub"></p></aside>`);
+/* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
+const navOrig = [...document.querySelectorAll('nav button')].filter(b => !/balance/i.test(b.textContent));
+$('#ext').innerHTML = navOrig.map((b, i) => `<button class="pill ext" data-x="${i}">${b.innerHTML}</button>`).join('');
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; e.px = b.x + 120; e.py = b.y; return true; }
 function nuevaCorriente(de, a, px, py) { let k = 1; while (D.corr.some(s => s.n === String(k))) k++; D.corr.push({ n: String(k), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '', x: D.comps.map(() => ''), vap: false }); }
@@ -459,8 +461,11 @@ addEventListener('pointerup', e => {
   toque = { k: a.o, t: Date.now() };
   if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : a.e ? hojaEnergia(a.o) : hojaCorriente(a.o));
 });
-$('#diag').addEventListener('click', e => {
+const clic = e => {
+  const x = e.target.closest('[data-x]');
+  if (x) { $('#diag').hidden = true; $('#side').dataset.tab = 'app'; document.querySelectorAll('#side .pill').forEach(p => p.classList.toggle('on', p === x)); $('#side').classList.remove('ab'); return navOrig[+x.dataset.x].click(); }
   const t = e.target.closest('[data-d]'); if (!t) return;
+  if (t.dataset.d !== 'mprop') $('#side').classList.remove('ab');
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
@@ -484,7 +489,8 @@ $('#diag').addEventListener('click', e => {
   if (d === 'tab') pestana(v);
   if (d === 'add') ponerComps([...D.comps, v]);
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
-});
+};
+$('#diag').addEventListener('click', clic); $('#side').addEventListener('click', clic);
 /* los desplegables no deben llegar a app.js */
 $('#diag').addEventListener('change', e => {
   e.stopPropagation();
@@ -537,6 +543,20 @@ addEventListener('pointermove', e => {
 });
 const sueltaToque = e => { toques.delete(e.pointerId); if (toques.size < 2) pinch = null; if (!toques.size) pan = null; };
 addEventListener('pointerup', sueltaToque); addEventListener('pointercancel', sueltaToque);
+/* la hoja (corriente, bloque, resultados) se mueve con clic sostenido desde su barra superior */
+$('#hoja').addEventListener('pointerdown', e => {
+  const g = e.target.closest('.agarre'); if (!g) return;
+  e.preventDefault(); const p = g.parentElement, r = p.getBoundingClientRect();
+  posHoja = { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', margin: '0', borderRadius: '14px' };
+  Object.assign(p.style, posHoja); mueve = { p, dx: e.clientX - r.left, dy: e.clientY - r.top };
+});
+addEventListener('pointermove', e => {
+  if (!mueve) return;
+  posHoja.left = Math.max(-mueve.p.offsetWidth + 80, Math.min(innerWidth - 80, e.clientX - mueve.dx)) + 'px';
+  posHoja.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - mueve.dy)) + 'px';
+  Object.assign(mueve.p.style, posHoja);
+});
+addEventListener('pointerup', () => mueve = null); addEventListener('pointercancel', () => mueve = null);
 /* la paleta se mueve desde su barra de título */
 $('#diag').addEventListener('pointerdown', e => {
   if (!e.target.closest('.asa') || innerWidth < 700) return;
@@ -551,5 +571,8 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => ventana = null);
 let eraAncho = ancho();
 addEventListener('resize', () => { if (ancho() !== eraAncho) { eraAncho = ancho(); vista = null; } if (!$('#diag').hidden && pest === 'sim') lienzo(); });
+$('#burger').onclick = () => $('#side').classList.toggle('ab');
+$('#diag').addEventListener('pointerdown', () => $('#side').classList.remove('ab'));
+pestana('menu');
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
 })();
