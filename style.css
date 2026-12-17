@@ -175,3 +175,10 @@ path.m{stroke:var(--azul)}path.n{stroke:var(--rojo)}#p-m path{fill:var(--azul)}#
 .asa{padding-right:40px}#diag.sinpal footer{display:none}
 @media (min-width:700px){.xpal{top:11px;right:11px}}
 @media (max-width:699px){#diag footer{position:relative;padding-top:38px}}
+
+/* ---------- v20: el área de simulación siempre clara; reacción en dos bloques ---------- */
+#diag[data-tab=sim]{--fondo:#f3f4f6;--lienzo:#fff;--panel:#fff;--boton:#f0f2f5;--activo:#cbd0d8;--borde:#c9ced6;--texto:#1f2937;--suave:#6b7280;--fuerte:#4b5563;--azul:#1565c0;--rojo:#c62828;color-scheme:light}
+:root[data-tema=noche] #diag[data-tab=sim] .ok{background:#e4f5ea;color:#157a45}
+:root[data-tema=noche] #diag[data-tab=sim] .warn{background:#fff3d6;color:#9a6408}
+:root[data-tema=noche] #diag[data-tab=sim] .mal{background:#fde8e2;color:#a53a14}
+.rcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:8px}

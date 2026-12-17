@@ -426,30 +426,37 @@ function vistaComps() {
 }
 const eqn = r => { const t = sg => Object.entries(r.nu).filter(([, v]) => v * sg > 0).map(([c, v]) => (Math.abs(v) === 1 ? '' : Math.abs(v) + ' ') + c).join(' + '); return `${t(-1) || '…'} → ${t(1) || '…'}`; };
 const pmDe = c => DATOS.especies.find(z => z.n === c).pm;
+/* borrador: { compuesto: { s: -1 reactivo | 1 producto, k: coeficiente } } */
+const borNu = () => Object.fromEntries(Object.entries(bor).map(([c, t]) => [c, t.s * (num(t.k) || 0)]));
+const borEq = () => Object.keys(bor).length ? eqn({ nu: borNu() }) : 'Reactivos → Productos';
 function vistaReac() {
-  const pm = D.comps.filter(c => DATOS.especies.some(z => z.n === c));
+  const pm = D.comps.filter(c => DATOS.especies.some(z => z.n === c)), abierto = $('#reacv details') ? $('#reacv details').open : !D.reac.length;
+  Object.keys(bor).forEach(c => { if (!pm.includes(c)) delete bor[c]; });
+  const bloque = (sg, titulo) => `<div class="col" style="min-height:0"><h3>${titulo}</h3>
+    <select data-radd="${sg}" style="width:100%;margin-bottom:8px"><option value="">Seleccionar compuesto…</option>${pm.filter(c => !bor[c]).map(c => `<option>${esc(c)}</option>`).join('')}</select>
+    ${Object.entries(bor).filter(([, t]) => t.s === sg).map(([c, t]) => `<div class="fila"><span>${esc(c)}</span><input data-rk="${esc(c)}" value="${esc(t.k)}" inputmode="decimal" aria-label="Coeficiente de ${esc(c)}" style="width:70px;text-align:center"><button class="x" data-d="rdel" data-o="${esc(c)}">×</button></div>`).join('')}</div>`;
   $('#reacv').innerHTML = `<h3>Reacciones (${D.reac.length})</h3>
   ${D.reac.map((r, i) => `<div class="item"><span>${esc(r.n)}: ${esc(eqn(r))}</span><button class="x" data-d="qreac" data-o="${i}">×</button></div>`).join('') || '<small>Aún no hay reacciones. Un reactor las usa en su balance por componente.</small>'}
-  <details${D.reac.length ? '' : ' open'}><summary>Añadir reacción</summary>${pm.length ? `
-  <label class="campo">Componente<select id="rc">${pm.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
-  <div class="campo"><select id="rt"><option value="-1">Reactivo</option><option value="1">Producto</option></select><input id="rn" value="1" inputmode="decimal" placeholder="Coeficiente"></div>
-  <div class="acciones"><button class="btn" data-d="rterm">+ Término</button><button class="btn" data-d="rquit">Limpiar</button></div>
-  <div class="eq">${esc(Object.keys(bor).length ? eqn({ nu: bor }) : 'Reactivos → Productos')}</div>
-  <button class="grande" data-d="rguardar">Guardar reacción</button><small id="rmsg" style="color:#a53a14"></small>`
+  <details${abierto ? ' open' : ''}><summary>Añadir reacción</summary>${pm.length ? `
+  <div class="rcols">${bloque(-1, 'Reactivos')}${bloque(1, 'Productos')}</div>
+  <div class="eq" id="req">${esc(borEq())}</div>
+  <div class="acciones"><button class="btn" data-d="rquit">Limpiar</button></div>
+  <button class="grande" data-d="rguardar">Guardar reacción</button><small id="rmsg" style="color:#e5533d"></small>`
   : '<small>Primero agrega componentes de la base de datos (los de Alimentos no tienen masa molar).</small>'}</details>`;
 }
 function reacAccion(d, v) {
   const msg = t => { const m = $('#rmsg'); if (m) m.textContent = t; };
   if (d === 'rquit') bor = {};
   if (d === 'qreac') { const [q] = D.reac.splice(+v, 1); D.bloques.forEach(b => { if (b.reac) b.reac = b.reac.filter(n => n !== q.n); if (b.conv) delete b.conv[q.n]; }); R = null; guardar(); }
-  if (d === 'rterm') { const k = num($('#rn').value); if (!(k > 0)) return msg('El coeficiente debe ser mayor que 0.'); bor[$('#rc').value] = +$('#rt').value * k; }
+  if (d === 'rdel') delete bor[v];
   if (d === 'rguardar') {
-    const x = Object.entries(bor);
+    if (Object.values(bor).some(t => !(num(t.k) > 0))) return msg('Cada coeficiente debe ser mayor que 0.');
+    const x = Object.entries(borNu());
     if (!x.some(([, k]) => k < 0) || !x.some(([, k]) => k > 0)) return msg('Agrega al menos un reactivo y un producto.');
     const neto = x.reduce((t, [c, k]) => t + k * pmDe(c), 0), tot = x.reduce((t, [c, k]) => t + (k < 0 ? -k * pmDe(c) : 0), 0);
     if (Math.abs(neto) > 0.005 * tot) return msg('La reacción no está balanceada (no se conserva la masa): revisa los coeficientes.');
     let k = 1; while (D.reac.some(r => r.n === 'R' + k)) k++;
-    D.reac.push({ n: 'R' + k, nu: { ...bor } }); bor = {}; R = null; guardar();
+    D.reac.push({ n: 'R' + k, nu: borNu() }); bor = {}; R = null; guardar();
   }
   vistaReac();
 }
@@ -458,8 +465,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v19');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v19' : 'Añadir reacciones · v19'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v20');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v20' : 'Añadir reacciones · v20'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
@@ -582,7 +589,7 @@ const clic = e => {
   if (d === 'deshacer') { if (!hist.length) return; D = JSON.parse(hist.pop()); R = null; cambio(); }
   if (d === 'zmas' || d === 'zmenos') { const r = $('#lz').getBoundingClientRect(); zoom(r.left + r.width / 2, r.top + r.height / 2, d === 'zmas' ? .8 : 1.25); }
   if (d === 'zfit') { vista = null; lienzo(); }
-  if (['rterm', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
+  if (['rdel', 'rquit', 'rguardar', 'qreac'].includes(d)) reacAccion(d, v);
   if (d === 'tab') pestana(v);
   if (d === 'add') ponerComps([...D.comps, v]);
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
@@ -597,6 +604,8 @@ $('#diag').addEventListener('change', e => {
   if (e.target.id === 'fam') { fam = e.target.value; filas(); }
   if (e.target.id === 'uni') { D.unidad = e.target.value; R = null; guardar(); }
 });
+$('#diag').addEventListener('change', e => { const sg = e.target.dataset.radd; if (sg && e.target.value) { bor[e.target.value] = { s: +sg, k: '1' }; vistaReac(); } });
+$('#diag').addEventListener('input', e => { const c = e.target.dataset.rk; if (c) { bor[c].k = e.target.value; $('#req').textContent = borEq(); } });
 $('#diag').addEventListener('input', e => { if (e.target.id === 'buscar') { busca = e.target.value; filas(); } });
 /* clic derecho en una corriente: opciones de Mostrar */
 $('#diag').addEventListener('contextmenu', e => {
