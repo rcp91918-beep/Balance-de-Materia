@@ -32,3 +32,21 @@ th,td{padding:6px 8px;border-bottom:1px solid #e4e9ed;text-align:right;white-spa
 th:first-child,td:first-child{text-align:left}th{color:#6b7a87;font-size:11px;position:sticky;top:0;background:#fff}
 .total td{font-weight:700}
 small{color:#6b7a87}
+
+/* ---------- Diagrama ---------- */
+[hidden]{display:none!important}
+#diag{position:fixed;inset:0;z-index:5;background:#eef2f5;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+.pill{background:#fff!important;color:#0f6a8f!important;font-size:14px!important;font-weight:700;border-radius:20px;padding:8px 14px}
+#lz{width:100%;height:100%;touch-action:none;background:radial-gradient(#c6cfd7 1px,transparent 1px) 0 0/28px 28px}
+#lz text{font-size:11px;fill:#16212b}#lz .tm{fill:#157a45;font-weight:700}#lz .tq{fill:#a5204a;font-weight:700}#lz .nom{font-weight:700;font-size:12px}
+#lz g{cursor:pointer}.tag{fill:#fff;stroke:#dde4e9}.blq{fill:#fff;stroke:#8a99a5;stroke-width:2}.blq.sel{stroke:#0f6a8f;stroke-width:5}
+.ic{fill:none;stroke:#0f6a8f;stroke-width:2}path.m,path.q{fill:none;stroke:#157a45;stroke-width:2}path.q{stroke:#a5204a}
+#diag footer{background:#fff;border-top:1px solid #dde4e9;padding:8px}
+.paleta{display:flex;gap:6px}.paleta button{flex:1;min-width:0;touch-action:none;background:#f3f7f9;border:1px solid #dde4e9;border-radius:12px;padding:6px 0;font:inherit}.paleta small{display:block;font-size:10px}
+.acciones{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.acciones .btn{flex:1}.acciones .on{background:#0f6a8f;color:#fff}
+#hoja{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:6}
+.panel{background:#fff;width:100%;max-width:520px;max-height:85vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px}
+.cerrar{float:right;font-size:26px}.campo{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.campo input{width:55%}
+.tipos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.tipos button,.item{background:#fff;border:1px solid #cfd8de;border-radius:10px;padding:9px;font:inherit;color:inherit}.tipos .on{background:#e3f1f9;border-color:#0f6a8f}
+.item{display:flex;justify-content:space-between;width:100%;margin-bottom:8px}
+@media (min-width:700px) and (orientation:landscape){#diag{grid-template:auto minmax(0,1fr)/120px minmax(0,1fr)}#diag header{grid-column:1/-1}#diag footer{grid-area:2/1;overflow:auto}#lz{grid-area:2/2}.paleta,.acciones{flex-direction:column}.paleta button,.acciones .btn{flex:none}}
