@@ -68,3 +68,5 @@ small{color:#6b7a87}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.col{border:1px solid #cfd8de;border-radius:10px;padding:8px;min-height:150px;min-width:0}
 .col input{width:100%;text-align:center}.col .item{align-items:center;padding:2px 8px;background:#fff3b0}.nombre{border:0;background:none;font:700 15px system-ui,sans-serif;color:#0b3fbf;flex:1;cursor:pointer}
 .cols+small{display:block;margin-bottom:8px}
+.flu.n{fill:#e53935;stroke:#8e1b1b}.flu.m{fill:#2e9e55;stroke:#14603a}path.n{fill:none;stroke:#c62828;stroke-width:2}#lz .tn{fill:#c62828;font-weight:700}
+.panel input.calc::placeholder{color:#16212b;font-weight:700}

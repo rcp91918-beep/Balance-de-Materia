@@ -70,8 +70,8 @@ function calor(b) {
   let Q = 0;
   for (const [i, s] of D.corr.entries()) {
     const sg = s.de === b.id ? 1 : s.a === b.id ? -1 : 0; if (!sg) continue;
-    if (vacio(s.T)) return null;
-    const T = num(s.T), m = R[i].F / (D.unidad === 'g/h' ? 1000 : 1);
+    if (R[i].T == null) return null;
+    const T = R[i].T, m = R[i].F / (D.unidad === 'g/h' ? 1000 : 1);
     for (const [j, c] of D.comps.entries()) {
       const x = R[i].x[j]; if (Math.abs(x) < 1e-9) continue;
       const e = DATOS.especies.find(z => z.n === c);
@@ -81,6 +81,41 @@ function calor(b) {
   }
   return Q;
 }
+/* la salida toma T y P de la entrada (balance, mezclador y separador no reaccionan ni intercambian calor) */
+function propagar() {
+  R.forEach((r, i) => { const c = D.corr[i]; r.T = vacio(c.T) ? null : num(c.T); r.p = !vacio(c.p) ? num(c.p) : c.de ? null : 1; });
+  D.bloques.forEach(() => D.bloques.forEach(b => {
+    const ent = R.filter((r, i) => D.corr[i].a === b.id), sal = R.filter((r, i) => D.corr[i].de === b.id);
+    if (ent.every(r => r.p != null)) sal.forEach(r => { if (r.p == null) r.p = Math.min(...ent.map(e => e.p)); });
+    if (!['bal', 'mez', 'sep'].includes(b.t) || ent.some(r => r.T == null)) return;
+    const libres = sal.filter(r => r.T == null); if (!libres.length) return;
+    let lo = Math.min(...ent.map(r => r.T)), hi = Math.max(...ent.map(r => r.T));
+    for (let k = 0; hi - lo > 1e-6 && k < 50; k++) {
+      const m = (lo + hi) / 2; libres.forEach(r => r.T = m);
+      const q = calor(b); if (q === null) return libres.forEach(r => r.T = null);
+      if (q > 0) hi = m; else lo = m;
+    }
+    libres.forEach(r => r.T = +((lo + hi) / 2).toFixed(4));
+  }));
+}
+function molar(i) {
+  const c = D.corr[i], r = R && R[i], F = r ? r.F : vacio(c.F) ? NaN : num(c.F);
+  return F * D.comps.reduce((t, n, j) => { const e = DATOS.especies.find(z => z.n === n), x = r ? r.x[j] : vacio(c.x[j]) ? NaN : num(c.x[j]); return t + (x === 0 ? 0 : e ? x / e.pm : NaN); }, 0);
+}
+const uMol = () => D.unidad === 'g/h' ? ' mol/h' : ' kmol/h';
+const completa = i => { const c = D.corr[i]; return R ? R[i].T != null : !vacio(c.F) && !vacio(c.T) && D.comps.every((n, j) => !vacio(c.x[j])); };
+/* lo que el usuario marcó en "Mostrar" */
+function etiquetas(i) {
+  const c = D.corr[i], r = R && R[i], v = c.ver || { F: true }, l = [];
+  const val = (dato, calc, d) => !vacio(dato) ? dato : calc != null ? +calc.toFixed(d) : '?';
+  if (v.T) l.push(`T ${val(c.T, r && r.T, 2)} °C`);
+  if (v.p) l.push(`P ${val(c.p, r && r.p, 3)} atm`);
+  if (v.F && (r || !vacio(c.F) || c.ver)) l.push(`${val(c.F, r && r.F, 2)} ${D.unidad}`);
+  if (v.mol) l.push((isFinite(molar(i)) ? molar(i).toFixed(3) : '?') + uMol());
+  if (v.x) D.comps.forEach((n, j) => l.push(`${n}: ${val(c.x[j], r && r.x[j], 4)}`));
+  return l;
+}
+
 /* ---------- dibujo ---------- */
 const ancho = () => innerWidth >= 700 && innerWidth > innerHeight;
 const P = (x, y) => ancho() ? [y * 1.5, x] : [x, y];
@@ -99,12 +134,11 @@ function lienzo() {
     tarjetas += `<g ${attr} transform="translate(${x - w / 2} ${y - al / 2})"><rect class="tag" width="${w}" height="${al}" rx="7"/><text class="${cls}" x="8" y="14">${esc(t)}</text>${l.map((s, k) => `<text x="8" y="${28 + 14 * k}">${esc(s)}</text>`).join('')}</g>`;
   };
   D.corr.forEach((s, i) => {
-    const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y);
-    if (a && b) linea(a, b, true, 'm'); else if (a) linea(a, pt, true, 'm'); else if (b) linea(pt, b, true, 'm'); 
-    const F = R ? R[i].F.toFixed(1) : vacio(s.F) ? '?' : s.F;
-    const [x, y] = pt;
-    minX = Math.min(minX, x - 60); maxX = Math.max(maxX, x + 60); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 40);
-    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="tm" text-anchor="middle" y="23">${esc(s.n)}</text>${F === '?' ? '' : `<text text-anchor="middle" y="36">${esc(F)} ${D.unidad}</text>`}</g>`;
+    const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y), k = completa(i) ? 'm' : 'n';
+    if (a && b) linea(a, b, true, k); else if (a) linea(a, pt, true, k); else if (b) linea(pt, b, true, k);
+    const [x, y] = pt, l = etiquetas(i);
+    minX = Math.min(minX, x - 70); maxX = Math.max(maxX, x + 70); minY = Math.min(minY, y - 30); maxY = Math.max(maxY, y + 28 + 13 * l.length);
+    tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/><text class="t${k}" text-anchor="middle" y="23">${esc(s.n)}</text>${l.map((t, j) => `<text text-anchor="middle" y="${36 + 13 * j}">${esc(t)}</text>`).join('')}</g>`;
   });
   D.bloques.forEach(b => {
     const [x, y] = P(b.x, b.y), Q = R && calor(b);
@@ -117,7 +151,7 @@ function lienzo() {
   });
   const flecha = (c, col) => `<marker id="p-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
   if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
-  $('#lz').innerHTML = `<defs>${flecha('m', '#157a45')}</defs>${lineas}${tarjetas}`;
+  $('#lz').innerHTML = `<defs>${flecha('m', '#157a45')}${flecha('n', '#c62828')}</defs>${lineas}${tarjetas}`;
 }
 const aviso = t => $('#dsub').textContent = t;
 function pintar() {
@@ -137,7 +171,7 @@ function mensajes() {
     if (!c.a && !c.de) m.push(`Corriente ${c.n}: sin conectar`);
     else if (!R && D.comps.some((z, j) => vacio(c.x[j]))) m.push(`Corriente ${c.n}: composiciones desconocidas`);
   });
-  $('#msgs').innerHTML = m.map(esc).join('<br>') || (R ? 'Resuelto' : 'Datos conectados: presiona Resolver');
+  $('#msgs').innerHTML = m.map(esc).join('<br>') || (R ? 'Resuelto' : 'Datos conectados: presiona Simular');
 }
 function cambio() { R = null; guardar(); pintar(); }
 
@@ -145,7 +179,7 @@ function cambio() { R = null; guardar(); pintar(); }
 const hoja = h => { $('#hoja').innerHTML = `<div class="panel"><button class="x cerrar" data-d="cerrar">×</button>${h}</div>`; $('#hoja').hidden = false; };
 const cerrar = () => { $('#hoja').hidden = true; cambio(); };
 const campo = (t, k, v, ph = '') => `<label class="campo">${t}<input data-f="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
-function hojaBloque(b, nota = '') {
+function hojaBloque(b, nota = '', bien = false) {
   const columna = (k, titulo) => {
     const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
     const libres = D.corr.filter(c => !c[mio] && c[otro] !== b.id);
@@ -155,9 +189,9 @@ function hojaBloque(b, nota = '') {
   const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
   hoja(`<h2>${TIPOS[b.t][0]}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o escribe un número o letra nuevo y presiona Enter.</small>
-  <div class="${falta || nota ? 'mal' : 'ok'}">${esc(nota || falta || 'OK')}</div>
+  <div class="${!bien && (falta || nota) ? 'mal' : 'ok'}">${esc(nota || falta || 'OK')}</div>
   <details><summary>Cambiar tipo de bloque</summary><div class="tipos">${Object.keys(TIPOS).map(t => `<button data-d="tipo" data-o="${t}" class="${b.t === t ? 'on' : ''}">${icono(t)}<br>${TIPOS[t][0]}</button>`).join('')}</div></details>
-  <button class="grande" data-d="cerrar">Cerrar</button>`);
+  <button class="grande" data-d="simbloque">Simular</button><button class="btn" data-d="cerrar">Cerrar</button>`);
   $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); } };
   $('#hoja').dataset.b = b.id;
 }
@@ -176,34 +210,38 @@ function asignar(b, k, nombre) {
 }
 function hojaCorriente(s, tab = 'cond') {
   const i = D.corr.indexOf(s), r = R && R[i];
-  const fila = (t, k, v, ph = '<vacío>') => `<tr><td>${t}</td><td><input data-f="${k}" inputmode="decimal" value="${esc(v)}" placeholder="${esc(ph)}"></td></tr>`;
-  const molar = () => {
-    const F = r ? r.F : vacio(s.F) ? NaN : num(s.F);
-    const inv = D.comps.reduce((t, c, j) => { const e = DATOS.especies.find(z => z.n === c), x = r ? r.x[j] : vacio(s.x[j]) ? NaN : num(s.x[j]); return t + (x === 0 ? 0 : e ? x / e.pm : NaN); }, 0);
-    return isFinite(F * inv) ? (F * inv).toFixed(4) + (D.unidad === 'g/h' ? ' mol/h' : ' kmol/h') : '<vacío>';
-  };
+  const fila = (t, k, v, calc) => `<tr><td>${t}</td><td><input data-f="${k}" inputmode="decimal" value="${esc(v)}" ${calc != null && vacio(v) ? `class="calc" placeholder="${+calc.toFixed(4)}"` : 'placeholder="<vacío>"'}></td></tr>`;
+  const textoMolar = () => isFinite(molar(i)) ? molar(i).toFixed(4) + uMol() : '<vacío>';
+  const ver = s.ver || { F: true };
   const estado = () => {
     const t = D.comps.some((c, j) => vacio(s.x[j])) && !r ? 'Composiciones desconocidas' : vacio(s.F) && !r ? 'Flujo desconocido' : vacio(s.T) ? 'Temperatura desconocida' : 'OK';
     return `<div class="${t === 'OK' ? 'ok' : 'warn'}">${t}</div>`;
   };
-  hoja(`<h2>Corriente de materia: ${esc(s.n)}</h2><div class="seg">${[['cond', 'Condiciones'], ['comp', 'Composición']].map(([k, t]) => `<button data-d="ws" data-o="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><table>${tab === 'cond'
-    ? fila('Nombre', 'n', s.n) + fila('Temperatura (°C)', 'T', s.T) + fila('Presión (atm)', 'p', s.p ?? '1') + fila(`Flujo másico (${D.unidad})`, 'F', s.F, r ? r.F.toFixed(3) : '<vacío>') + `<tr><td>Flujo molar</td><td id="molar">${esc(molar())}</td></tr><tr><td>Fase vapor</td><td><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}></td></tr>`
-    : D.comps.map((c, j) => fila(esc(c) + ' (fracción másica)', j, s.x[j], r ? r.x[j].toFixed(4) : '<vacío>')).join('')}</table>
+  hoja(`<h2>Corriente de materia: ${esc(s.n)}</h2><div class="seg">${[['cond', 'Condiciones'], ['comp', 'Composición'], ['ver', 'Mostrar']].map(([k, t]) => `<button data-d="ws" data-o="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><table>${tab === 'ver'
+    ? [['T', 'Temperatura'], ['p', 'Presión'], ['F', 'Flujo másico'], ['mol', 'Flujo molar'], ['x', 'Fracciones']].map(([k, t]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${ver[k] ? 'checked' : ''}> ${t}</label></td></tr>`).join('')
+    : tab === 'cond'
+    ? fila('Nombre', 'n', s.n) + fila('Temperatura (°C)', 'T', s.T, r && r.T) + fila('Presión (atm)', 'p', s.p ?? '', r && r.p) + fila(`Flujo másico (${D.unidad})`, 'F', s.F, r && r.F) + `<tr><td>Flujo molar</td><td id="molar">${esc(textoMolar())}</td></tr><tr><td>Fase vapor</td><td><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}></td></tr>`
+    : D.comps.map((c, j) => fila(esc(c) + ' (fracción másica)', j, s.x[j], r && r.x[j])).join('')}</table>${tab === 'ver' ? '<button class="btn" data-d="todas">Aplicar a todas las corrientes</button>' : ''}
   <div id="est">${estado()}</div><button class="btn" data-d="desc">Desconectar</button><button class="grande" data-d="cerrar">Cerrar</button>`);
   $('#hoja').dataset.s = i;
   $('#hoja').oninput = e => {
+    const m = e.target.dataset.ver;
+    if (m) { s.ver = { ...(s.ver || { F: true }), [m]: e.target.checked }; guardar(); return lienzo(); }
     const k = e.target.dataset.f; if (!k) return;
     if (k === 'vap') s.vap = e.target.checked; else if (/^\d+$/.test(k)) s.x[k] = e.target.value; else s[k] = e.target.value;
-    R = null; guardar(); $('#est').innerHTML = estado(); if ($('#molar')) $('#molar').textContent = molar();
+    R = null; guardar(); $('#est').innerHTML = estado(); if ($('#molar')) $('#molar').textContent = textoMolar();
   };
 }
+function simular() {
+  try { R = resolver(); propagar(); } catch (e) { R = null; pintar(); return e.message; }
+  pintar(); return '';
+}
 function resultados() {
-  try { R = resolver(); } catch (e) { R = null; return hoja(`<div class="mal">${esc(e.message)}</div>`); }
+  const error = simular(); if (error) return hoja(`<div class="mal">${esc(error)}</div>`);
   const fila = (a, b) => `<div class="fila"><span>${esc(a)}</span><b>${b}</b></div>`;
   const ent = D.corr.reduce((t, s, i) => t + (s.de ? 0 : R[i].F), 0), sal = D.corr.reduce((t, s, i) => t + (s.a ? 0 : R[i].F), 0);
-  pintar();
   hoja(`<h2>Resultados</h2>${R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x > 1.000001)) ? '<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>' : `<div class="ok">✓ Balance cerrado: entra ${ent.toFixed(1)} = sale ${sal.toFixed(1)} ${D.unidad}</div>`}
-  ${D.corr.map((s, i) => `<div class="card"><h3>${esc(s.n)}</h3>${fila('Flujo', R[i].F.toFixed(2) + ' ' + D.unidad)}${vacio(s.T) ? '' : fila('Temperatura', esc(s.T) + ' °C')}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4))).join('')}</div>`).join('')}
+  ${D.corr.map((s, i) => `<div class="card"><h3>${esc(s.n)}</h3>${fila('Flujo', R[i].F.toFixed(2) + ' ' + D.unidad)}${R[i].T == null ? '' : fila('Temperatura', +R[i].T.toFixed(2) + ' °C')}${R[i].p == null ? '' : fila('Presión', +R[i].p.toFixed(3) + ' atm')}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4))).join('')}</div>`).join('')}
   <div class="card"><h3>Energía</h3>${D.bloques.map(b => { const Q = calor(b); return fila(b.n, Q === null ? 'sin datos' : Q.toFixed(1) + ' kJ/h'); }).join('')}<small>Q positivo = se aporta calor. Alimentos con Cp aproximado.</small></div>`);
   $('#hoja').oninput = null;
 }
@@ -241,13 +279,13 @@ function pestana(p) {
   pest = p === 'sim' && !D.comps.length ? 'comp' : p;
   $('#diag').dataset.tab = pest;
   document.querySelectorAll('#diag .tab').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
-  if (pest === 'comp') { vistaComps(); aviso('1. Elige los componentes · v7'); } else pintar();
+  if (pest === 'comp') { vistaComps(); aviso('1. Elige los componentes · v8'); } else pintar();
 }
 
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><button class="tab" data-d="tab" data-o="comp">Componentes</button><button class="tab" data-d="tab" data-o="sim">Simulación</button><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Resolver</button></div></header>
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><button class="tab" data-d="tab" data-o="comp">Componentes</button><button class="tab" data-d="tab" data-o="sim">Simulación</button><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill res" data-d="resolver">Simular</button></div></header>
 <div id="compv"></div><svg id="lz"></svg><footer><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Corriente</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
-<div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
+<div class="acciones"><button class="btn" data-d="unir">Conectar</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="res">Resultados</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="msgs"></div><div id="hoja" hidden></div></section>`);
 document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');
 $('#navDiag').onclick = () => { $('#diag').hidden = false; pestana('comp'); };
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
@@ -322,7 +360,10 @@ $('#diag').addEventListener('click', e => {
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
-  if (d === 'resolver') resultados();
+  if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else aviso('Simulado'); }
+  if (d === 'simbloque') { const e = simular(); hojaBloque(b, e || 'Simulado correctamente', !e); }
+  if (d === 'res') resultados();
+  if (d === 'todas') { const v = D.corr[$('#hoja').dataset.s].ver || { F: true }; D.corr.forEach(c => c.ver = { ...v }); guardar(); pintar(); }
   if (d === 'borrar' || d === 'unir') { modo = modo === d ? '' : d; origen = 0; pintar(); }
   if (d === 'tipo') { if (b.n === `${TIPOS[b.t][0]} ${b.id}`) b.n = `${TIPOS[v][0]} ${b.id}`; b.t = v; hojaBloque(b); }
   if (d === 'corr') hojaCorriente(D.corr[v]);
@@ -344,6 +385,11 @@ $('#diag').addEventListener('change', e => {
   if (e.target.id === 'uni') { D.unidad = e.target.value; R = null; guardar(); }
 });
 $('#diag').addEventListener('input', e => { if (e.target.id === 'buscar') { busca = e.target.value; filas(); } });
+/* clic derecho en una corriente: opciones de Mostrar */
+$('#diag').addEventListener('contextmenu', e => {
+  const g = e.target.closest('#lz [data-s]'); if (!g) return;
+  e.preventDefault(); arr = null; hojaCorriente(D.corr[g.dataset.s], 'ver');
+});
 /* la paleta se mueve desde su barra de título */
 $('#diag').addEventListener('pointerdown', e => {
   if (!e.target.closest('.asa') || innerWidth < 700) return;
