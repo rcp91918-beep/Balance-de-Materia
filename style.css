@@ -50,3 +50,6 @@ small{color:#6b7a87}
 .tipos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.tipos button,.item{background:#fff;border:1px solid #cfd8de;border-radius:10px;padding:9px;font:inherit;color:inherit}.tipos .on{background:#e3f1f9;border-color:#0f6a8f}
 .item{display:flex;justify-content:space-between;width:100%;margin-bottom:8px}
 @media (min-width:700px) and (orientation:landscape){#diag{grid-template:auto minmax(0,1fr)/120px minmax(0,1fr)}#diag header{grid-column:1/-1}#diag footer{grid-area:2/1;overflow:auto}#lz{grid-area:2/2}.paleta,.acciones{flex-direction:column}.paleta button,.acciones .btn{flex:none}}
+#diag{user-select:none;-webkit-user-select:none}#lz g{cursor:grab}
+.lineas{margin-bottom:6px}
+@media (min-width:700px) and (orientation:landscape){#diag{grid-template:auto minmax(0,1fr)/168px minmax(0,1fr)}#diag footer{overflow-x:hidden}.paleta{display:grid;grid-template-columns:1fr 1fr}.acciones .btn{font-size:13px;padding:6px}}

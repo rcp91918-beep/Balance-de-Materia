@@ -16,7 +16,7 @@ function ejemplo() {
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
 D = D || ejemplo();
 const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} };
-let modo = '', origen = 0, R = null, arr = null;
+let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 };
 
 /* ---------- cálculo ---------- */
 function gauss(M, n) {
@@ -34,6 +34,8 @@ function resolver() {
   const esc0 = Math.max(1, ...D.corr.map(s => num(s.F) || 0));
   const v = (valor, g, donde) => { if (vacio(valor)) { const i = z.push(g) - 1; nombres.push(donde); return q => q[i]; }
     const k = num(valor); if (!isFinite(k)) throw new Error('Valor no numérico: ' + donde); return () => k; };
+  const suelta = D.corr.find(s => !s.a && !s.de);
+  if (suelta) throw new Error(`Conecta ${suelta.n} a un bloque (arrástrala encima) o bórrala.`);
   const S = D.corr.map(s => ({ F: v(s.F, esc0 / 2, 'flujo de ' + s.n), x: D.comps.map((c, j) => v(s.x[j], 1 / nc, `${c} en ${s.n}`)) }));
   D.bloques.forEach(b => {
     const l = D.corr.map((s, i) => [s.a === b.id ? 1 : s.de === b.id ? -1 : 0, i]).filter(o => o[0]);
@@ -93,7 +95,7 @@ function lienzo() {
   };
   D.corr.forEach((s, i) => {
     const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y);
-    if (a && b) linea(a, b, true, 'm'); else if (a) linea(a, pt, true, 'm'); else if (b) linea(pt, b, true, 'm');
+    if (a && b) linea(a, b, true, 'm'); else if (a) linea(a, pt, true, 'm'); else if (b) linea(pt, b, true, 'm'); else lineas += `<path class="m" stroke-dasharray="6 4" d="${h ? `M${pt[0] + 59} ${pt[1]}h45` : `M${pt[0]} ${pt[1] + 18}v40`}" marker-end="url(#p-m)"/>`;
     const F = R ? R[i].F.toFixed(1) : vacio(s.F) ? '?' : s.F;
     const l = [`${F} ${D.unidad}${vacio(s.T) ? '' : ' · ' + s.T + ' °C'}`];
     if (R && h) D.comps.forEach((c, j) => R[i].x[j] > 1e-6 && l.push(`${c} ${R[i].x[j].toFixed(4)}`));
@@ -109,14 +111,14 @@ function lienzo() {
     tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/><text class="nom" x="34" y="-14">${esc(b.n)}</text></g>`;
   });
   const flecha = (c, col) => `<marker id="p-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
-  $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+  if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
   $('#lz').innerHTML = `<defs>${flecha('m', '#157a45')}</defs>${lineas}${tarjetas}`;
 }
 const aviso = t => $('#dsub').textContent = t;
 function pintar() {
   lienzo();
   $('[data-d=unir]').classList.toggle('on', modo === 'unir'); $('[data-d=borrar]').classList.toggle('on', modo === 'borrar');
-  aviso(modo === 'unir' ? (origen ? 'Toca el bloque de destino' : 'Toca el bloque de origen') : modo === 'borrar' ? 'Toca lo que quieres borrar' : R ? 'Resuelto' : 'Toca un bloque o corriente');
+  aviso(modo === 'unir' ? (origen ? 'Toca el bloque de destino' : 'Toca el bloque de origen') : modo === 'borrar' ? 'Toca lo que quieres borrar' : R ? 'Resuelto' : 'Arrastra para mover · doble clic para abrir');
 }
 function cambio() { R = null; guardar(); pintar(); }
 
@@ -134,7 +136,8 @@ function hojaBloque(b) {
 function hojaCorriente(s) {
   hoja(`<h2>Corriente</h2>${campo('Nombre', 'n', s.n)}${campo(`Flujo (${D.unidad})`, 'F', s.F, '?')}${campo('Temperatura (°C)', 'T', s.T)}
   <label><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}> Sale como vapor de agua</label><h3>Fracciones másicas (vacío = incógnita)</h3>
-  ${D.comps.map((c, j) => campo(esc(c), j, s.x[j], '?')).join('')}<button class="grande" data-d="cerrar">Guardar corriente</button>`);
+  ${D.comps.map((c, j) => campo(esc(c), j, s.x[j], '?')).join('')}<button class="btn" data-d="desc">Desconectar de los bloques</button><button class="grande" data-d="cerrar">Guardar corriente</button>`);
+  $('#hoja').dataset.s = D.corr.indexOf(s);
   $('#hoja').oninput = e => { const k = e.target.dataset.f; if (k === 'vap') s.vap = e.target.checked; else if (/^\d+$/.test(k)) s.x[k] = e.target.value; else s[k] = e.target.value; guardar(); };
 }
 function resultados() {
@@ -150,34 +153,55 @@ function resultados() {
 
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><header><div><h1>Diagrama</h1><p id="dsub"></p></div><div><button class="pill" data-d="volver">Volver</button> <button class="pill" data-d="resolver">Resolver</button></div></header>
-<svg id="lz"></svg><footer><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
+<svg id="lz"></svg><footer><div class="paleta lineas">${[['ent', 'Entrada'], ['sal', 'Salida']].map(([k, t]) => `<button data-p="${k}"><svg viewBox="-16 -8 32 16" width="34" height="18"><path class="ic" d="M-14 0H12M6-5L13 0L6 5${k === 'ent' ? 'M-14-6V6' : 'M-14 0m-1 0h3'}"/></svg><small>Línea ${t.toLowerCase()}</small></button>`).join('')}</div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}</div>
 <div class="acciones"><button class="btn" data-d="unir">Unir corrientes</button><button class="btn" data-d="borrar">Borrar</button><button class="btn" data-d="comps">Componentes</button><button class="btn" data-d="ej">Ejemplo</button><button class="btn" data-d="nuevo">Nuevo</button></div></footer><div id="hoja" hidden></div></section>`);
 document.querySelector('nav').insertAdjacentHTML('afterbegin', '<button id="navDiag"><b>⧉</b>Diagrama</button>');
 $('#navDiag').onclick = () => { $('#diag').hidden = false; pintar(); };
 const punto = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse()); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function nuevaCorriente(de, a, px, py) { D.corr.push({ n: 'Corriente ' + (D.corr.length + 1), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '25', x: D.comps.map(() => ''), vap: false }); }
+/* bloque bajo el punto (coordenadas guardadas) */
+const cerca = (x, y, menos) => D.bloques.find(b => { const [a, c] = P(b.x, b.y), [d, e] = P(x, y); return b.id !== menos && Math.hypot(a - d, c - e) < 55; });
+function conectar(s, x, y) {
+  const b = cerca(x, y, s.de || s.a); if (!b || s.de && s.a) return false;
+  const sale = s.de || (!s.a && s.k === 'sal'), entra = !sale || s.de;
+  if (entra) s.a = b.id; else s.de = b.id;
+  if (s.de && s.a) { const o = bl(s.de), d = bl(s.a); s.px = Math.round((o.x + d.x) / 2 + 80); s.py = Math.round((o.y + d.y) / 2); }
+  else { s.px = b.x + (entra && !s.de ? -110 : 110); s.py = b.y + (s.a ? -90 : 90); }
+  return true;
+}
 $('#diag').addEventListener('pointerdown', e => {
   const p = e.target.closest('[data-p]'), g = e.target.closest('#lz [data-b], #lz [data-s]');
   if (p) arr = { tipo: p.dataset.p, x: e.clientX, y: e.clientY };
-  else if (g) arr = { o: g.dataset.b ? bl(+g.dataset.b) : D.corr[g.dataset.s], b: !!g.dataset.b, i: +g.dataset.s, x: e.clientX, y: e.clientY };
+  else if (g) {
+    e.preventDefault();
+    const b = !!g.dataset.b, o = b ? bl(+g.dataset.b) : D.corr[g.dataset.s], [x, y] = punto(e);
+    arr = { o, b, i: +g.dataset.s, x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y };
+  }
 });
 addEventListener('pointermove', e => {
-  if (!arr || !arr.o || modo || Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6 && !arr.movio) return;
-  const [x, y] = punto(e).map(Math.round); arr.movio = true;
-  if (arr.b) { arr.o.x = x; arr.o.y = y; } else { arr.o.px = x; arr.o.py = y; }
+  if (!arr || !arr.o || modo || !arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
+  const [px, py] = punto(e), x = Math.round(px + arr.dx), y = Math.round(py + arr.dy); arr.movio = true; arr.fin = [px, py];
+  if (arr.b) {
+    /* las etiquetas de sus corrientes externas acompañan al bloque */
+    D.corr.forEach(s => { if ((s.a === arr.o.id && !s.de) || (s.de === arr.o.id && !s.a)) { s.px += x - arr.o.x; s.py += y - arr.o.y; } });
+    arr.o.x = x; arr.o.y = y;
+  } else { arr.o.px = x; arr.o.py = y; }
   lienzo();
 });
-addEventListener('pointercancel', () => arr = null);
+addEventListener('pointercancel', () => { arr = null; lienzo(); });
 addEventListener('pointerup', e => {
   const a = arr; arr = null; if (!a) return;
   if (a.tipo) {
     const r = $('#lz').getBoundingClientRect(), movio = Math.hypot(e.clientX - a.x, e.clientY - a.y) > 10;
     const dentro = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
     if (movio && !dentro) return;
-    const [x, y] = movio ? punto(e) : [195, 100 + 120 * D.bloques.length];
-    D.bloques.push({ id: D.id++, n: `${TIPOS[a.tipo][0]} ${D.id - 1}`, t: a.tipo, x: Math.round(x), y: Math.round(y) }); return cambio();
+    const n = D.bloques.length, [x, y] = (movio ? punto(e) : [195, 100 + 120 * n]).map(Math.round);
+    if (a.tipo === 'ent' || a.tipo === 'sal') {
+      nuevaCorriente(0, 0, x, y); const s = D.corr[D.corr.length - 1]; s.k = a.tipo; conectar(s, x, y);
+    } else D.bloques.push({ id: D.id++, n: `${TIPOS[a.tipo][0]} ${D.id - 1}`, t: a.tipo, x, y });
+    return cambio();
   }
-  if (a.movio) return guardar();
+  if (a.movio) { if (!a.b && conectar(a.o, ...a.fin)) return cambio(); guardar(); return lienzo(); }
   if (modo === 'borrar') {
     if (a.b) { D.bloques = D.bloques.filter(b => b !== a.o); D.corr = D.corr.filter(s => s.de !== a.o.id && s.a !== a.o.id); } else D.corr.splice(a.i, 1);
     return cambio();
@@ -188,7 +212,9 @@ addEventListener('pointerup', e => {
     if (origen !== a.o.id) { const o = bl(origen); nuevaCorriente(origen, a.o.id, (o.x + a.o.x) / 2 + 90, (o.y + a.o.y) / 2); }
     modo = ''; origen = 0; return cambio();
   }
-  setTimeout(() => a.b ? hojaBloque(a.o) : hojaCorriente(a.o));
+  const doble = toque.k === a.o && Date.now() - toque.t < 450;
+  toque = { k: a.o, t: Date.now() };
+  if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : hojaCorriente(a.o));
 });
 $('#diag').addEventListener('click', e => {
   const t = e.target.closest('[data-d]'); if (!t) return;
@@ -199,6 +225,7 @@ $('#diag').addEventListener('click', e => {
   if (d === 'unir' || d === 'borrar') { modo = modo === d ? '' : d; origen = 0; pintar(); }
   if (d === 'tipo') { b.t = v; hojaBloque(b); }
   if (d === 'corr') hojaCorriente(D.corr[v]);
+  if (d === 'desc') { const s = D.corr[$('#hoja').dataset.s]; s.k = s.de && !s.a ? 'sal' : 'ent'; s.de = s.a = 0; cerrar(); }
   if (d === 'mas') { const n = D.corr.filter(s => s.a === b.id || s.de === b.id).length; nuevaCorriente(v === 'ent' ? 0 : b.id, v === 'ent' ? b.id : 0, b.x + (n % 2 ? 130 : -130), b.y + (v === 'ent' ? -70 : 70)); guardar(); hojaCorriente(D.corr[D.corr.length - 1]); }
   if (d === 'ej' && confirm('¿Reemplazar tu diagrama por el ejemplo?')) { D = ejemplo(); cambio(); }
   if (d === 'nuevo' && confirm('¿Borrar todo el diagrama?')) { D = { unidad: D.unidad, comps: D.comps, id: 1, bloques: [], corr: [] }; cambio(); }
