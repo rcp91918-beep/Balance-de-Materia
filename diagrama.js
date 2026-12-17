@@ -14,7 +14,8 @@ function ejemplo() {
       s('Suero',3,0,95,580,'','25',['','0.0177','','','']), s('Queso crema',3,0,295,580,'','25',['0.62','0.2','0.14','0.035','0.005'])] };
 }
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
-D = D || ejemplo(); D.reac = D.reac || []; D.ener = D.ener || [];
+/* quien abre por primera vez empieza en blanco; el ejemplo queda en su botón */
+D = D || { unidad:'g/h', comps:[], id:1, bloques:[], corr:[], reac:[], ener:[] }; D.reac = D.reac || []; D.ener = D.ener || [];
 const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} };
 let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 }, pest = 'comp', fam = 'Todas', busca = '', ventana = null;
 let vista = null, hist = [], bor = {}, pan = null, pinch = null;
@@ -465,8 +466,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v20');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v20' : 'Añadir reacciones · v20'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v21');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v21' : 'Añadir reacciones · v21'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
