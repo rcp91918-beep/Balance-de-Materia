@@ -215,7 +215,7 @@ function vFav() {
 /* ---------- navegación y eventos ---------- */
 function pintar() {
   const y = scrollY;
-  const titulos = { balance: ['Balance', `Unidad: ${NOMBRE_U()} · base 1 h`], tablas: ['Tablas', (TABLAS.find(o => o[0] === T.t) || TABLAS[0])[1]], psat: ['Psat / Tsat', 'Antoine ' + DATOS.antoine.find(x => x.id === A.id).nom], fav: ['Favoritos', 'Ejercicios guardados'] };
+  const titulos = { balance: ['Balance', `Unidad: ${NOMBRE_U()} · base 1 h`], tablas: ['Tablas', (TABLAS.find(o => o[0] === T.t) || TABLAS[0])[1]], psat: ['Ecuación de Antoine', DATOS.antoine.find(x => x.id === A.id).nom], fav: ['Favoritos', 'Ejercicios guardados'] };
   [$('titulo').textContent, $('sub').textContent] = titulos[vista];
   $('estrella').style.visibility = vista === 'balance' ? 'visible' : 'hidden';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === vista));

@@ -952,8 +952,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.4</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.4</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 2.5</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 2.5</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
