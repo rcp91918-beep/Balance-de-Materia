@@ -16,6 +16,19 @@ function ejemplo() {
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
 /* quien abre por primera vez empieza en blanco; el ejemplo queda en su botón */
 D = D || { unidad:'g/h', comps:[], id:1, bloques:[], corr:[], reac:[], ener:[] }; D.reac = D.reac || []; D.ener = D.ener || [];
+/* internamente: T en °C, p en atm, F en g/h y N (flujo molar) en mol/h */
+if (D.unidad === 'kg/h') { D.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); D.unidad = 'g/h'; }
+const UNI = {
+  T: { '°C': [v => v, v => v], '°F': [v => (v - 32) / 1.8, v => v * 1.8 + 32], K: [v => v - 273.15, v => v + 273.15] },
+  p: { atm: [v => v, v => v], Pa: [v => v / 101325, v => v * 101325], kPa: [v => v / 101.325, v => v * 101.325] },
+  F: { 'g/h': [v => v, v => v], 'g/s': [v => v * 3600, v => v / 3600], 'kg/h': [v => v * 1000, v => v / 1000] },
+  N: { 'mol/h': [v => v, v => v], 'mol/s': [v => v * 3600, v => v / 3600], 'kmol/h': [v => v * 1000, v => v / 1000] } };
+const uni = (s, k) => (s.u && s.u[k]) || Object.keys(UNI[k])[0];
+/* convierte entre la unidad elegida (i = 0 hacia la interna, 1 hacia la elegida) */
+const conv = (v, k, u, i) => { const n = v === '' || v == null ? NaN : Number(String(v).replace(',', '.')); return isFinite(n) ? String(+UNI[k][u][i](n).toPrecision(10)) : v ?? ''; };
+const red = v => String(+(+v).toPrecision(6));
+/* si las fracciones escritas ya suman 1, las vacías valen 0 */
+const comp = s => { const x = D.comps.map((c, j) => s.x[j]), t = x.reduce((a, v) => a + (Number(String(v ?? '').replace(',', '.')) || 0), 0); return Math.abs(t - 1) <= 1e-3 ? x.map(v => v === '' || v == null ? '0' : v) : x; };
 const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} };
 let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 }, pest = 'comp', fam = 'Todas', busca = '', ventana = null;
 let vista = null, hist = [], bor = {}, pan = null, pinch = null;
@@ -36,12 +49,12 @@ function resolver() {
   const nc = D.comps.length, z = [], ecs = [], nombres = [], exts = [];
   const reacs = (D.reac || []).filter(r => Object.keys(r.nu).every(c => D.comps.includes(c)));
   if (!D.corr.length || !nc) throw new Error('Agrega componentes y corrientes.');
-  const esc0 = Math.max(1, ...D.corr.map(s => num(s.F) || 0));
+  const esc0 = Math.max(1, ...D.corr.map(s => num(s.F) || num(s.N) * 20 || 0));
   const v = (valor, g, donde) => { if (vacio(valor)) { const i = z.push(g) - 1; nombres.push(donde); return q => q[i]; }
     const k = num(valor); if (!isFinite(k)) throw new Error('Valor no numérico: ' + donde); return () => k; };
   const suelta = D.corr.find(s => !s.a && !s.de);
   if (suelta) throw new Error(`Conecta ${suelta.n} a un bloque (arrástrala encima) o bórrala.`);
-  const S = D.corr.map(s => ({ F: v(s.F, esc0 / 2, 'flujo de ' + s.n), x: D.comps.map((c, j) => v(s.x[j], 1 / nc, `${c} en ${s.n}`)) }));
+  const S = D.corr.map(s => ({ F: v(s.F, esc0 / 2, 'flujo de ' + s.n), x: comp(s).map((val, j) => v(val, 1 / nc, `${D.comps[j]} en ${s.n}`)) }));
   D.bloques.forEach(b => {
     const l = D.corr.map((s, i) => [s.a === b.id ? 1 : s.de === b.id ? -1 : 0, i]).filter(o => o[0]);
     if (!l.some(o => o[0] > 0) || !l.some(o => o[0] < 0)) throw new Error(b.n + ' necesita al menos una entrada y una salida.');
@@ -62,8 +75,14 @@ function resolver() {
     else D.comps.forEach((c, j) => ecs.push(bal((i, q) => S[i].x[j](q))));
   });
   D.corr.forEach((s, i) => {
-    if (D.comps.some((c, j) => vacio(s.x[j]))) ecs.push(q => (S[i].x.reduce((t, f) => t + f(q), 0) - 1) * esc0);
-    else if (Math.abs(s.x.slice(0, nc).reduce((t, x) => t + num(x), 0) - 1) > 1e-3) throw new Error(`Las fracciones de ${s.n} no suman 1.`);
+    if (vacio(s.F) && !vacio(s.N)) {
+      const N = num(s.N); if (!isFinite(N)) throw new Error('Valor no numérico: flujo molar de ' + s.n);
+      ecs.push(q => S[i].F(q) * D.comps.reduce((t, c, j) => { const x = S[i].x[j](q); if (Math.abs(x) < 1e-12) return t; const e = DATOS.especies.find(z => z.n === c); if (!e) throw new Error(c + ' no tiene masa molar: usa flujo másico en ' + s.n + '.'); return t + x / e.pm; }, 0) - N);
+    }
+    const x = comp(s), suma = x.reduce((t, v) => t + (num(v) || 0), 0);
+    if (suma > 1.001) throw new Error(`Las fracciones de ${s.n} suman más de 1: pulsa Normalizar.`);
+    if (x.some(vacio)) ecs.push(q => (S[i].x.reduce((t, f) => t + f(q), 0) - 1) * esc0);
+    else if (Math.abs(suma - 1) > 1e-3) throw new Error(`Las fracciones de ${s.n} no suman 1: pulsa Normalizar.`);
   });
   const gl = z.length - ecs.length;
   if (gl > 0) throw new Error((exts.length ? 'En el reactor puedes escribir la conversión (%). ' : '') + `Faltan ${gl} dato(s). Puedes dar alguno de: ${nombres.join(', ')}.`);
@@ -158,20 +177,24 @@ function propagar() {
     libres.forEach(r => r.T = +((lo + hi) / 2).toFixed(4));
   }));
 }
-function molar(i) {
-  const c = D.corr[i], r = R && R[i], F = r ? r.F : vacio(c.F) ? NaN : num(c.F);
-  return F * D.comps.reduce((t, n, j) => { const e = DATOS.especies.find(z => z.n === n), x = r ? r.x[j] : vacio(c.x[j]) ? NaN : num(c.x[j]); return t + (x === 0 ? 0 : e ? x / e.pm : NaN); }, 0);
+/* Σ x/PM de la corriente (NaN si falta algún dato) */
+function porPM(i) {
+  const r = R && R[i], x = r ? r.x : comp(D.corr[i]);
+  return D.comps.reduce((t, n, j) => { const e = DATOS.especies.find(z => z.n === n), v = vacio(x[j]) ? NaN : num(x[j]); return t + (v === 0 ? 0 : e ? v / e.pm : NaN); }, 0);
 }
+function masa(i) { const c = D.corr[i]; return R ? R[i].F : !vacio(c.F) ? num(c.F) : !vacio(c.N) ? num(c.N) / porPM(i) : NaN; }
+function molar(i) { const c = D.corr[i]; return R ? R[i].F * porPM(i) : vacio(c.F) && !vacio(c.N) ? num(c.N) : masa(i) * porPM(i); }
 const uMol = () => D.unidad === 'g/h' ? ' mol/h' : ' kmol/h';
-const completa = i => { const c = D.corr[i]; return R ? true : !vacio(c.F) && !vacio(c.T) && D.comps.every((n, j) => !vacio(c.x[j])); };
+const completa = i => { const c = D.corr[i]; return R ? true : (!vacio(c.F) || !vacio(c.N)) && !vacio(c.T) && comp(c).every(x => !vacio(x)); };
 /* lo que el usuario marcó en "Mostrar" */
 function etiquetas(i) {
   const c = D.corr[i], r = R && R[i], v = c.ver || { F: true }, l = [];
   const val = (dato, calc, d) => !vacio(dato) ? dato : calc != null ? +calc.toFixed(d) : '?';
-  if (v.T) l.push(`T ${val(c.T, r && r.T, 2)} °C`);
-  if (v.p) l.push(`P ${val(c.p, r && r.p, 3)} atm`);
-  if (v.F && (r || !vacio(c.F) || c.ver)) l.push(`${val(c.F, r && r.F, 2)} ${D.unidad}`);
-  if (v.mol) l.push((isFinite(molar(i)) ? molar(i).toFixed(3) : '?') + uMol());
+  const en = (k, x) => x == null || x === '' || !isFinite(+x) ? '?' : red(conv(x, k, uni(c, k), 1));
+  if (v.T) l.push(`T ${en('T', !vacio(c.T) ? num(c.T) : r && r.T)} ${uni(c, 'T')}`);
+  if (v.p) l.push(`P ${en('p', !vacio(c.p) ? num(c.p) : r && r.p)} ${uni(c, 'p')}`);
+  if (v.F && (r || !vacio(c.F) || !vacio(c.N) || c.ver)) l.push(`${en('F', masa(i))} ${uni(c, 'F')}`);
+  if (v.mol) l.push(`${en('N', molar(i))} ${uni(c, 'N')}`);
   if (v.x) D.comps.forEach((n, j) => l.push(`${n}: ${val(c.x[j], r && r.x[j], 4)}`));
   return l;
 }
@@ -348,28 +371,53 @@ function asignar(b, k, nombre) {
   cambio(); hojaBloque(b);
 }
 function hojaCorriente(s, tab = 'cond') {
-  const i = D.corr.indexOf(s), r = R && R[i];
-  const fila = (t, k, v, calc) => `<tr><td>${t}</td><td><input data-f="${k}" inputmode="decimal" value="${esc(v)}" ${calc != null && vacio(v) ? `class="calc" placeholder="${+calc.toFixed(4)}"` : 'placeholder="<vacío>"'}></td></tr>`;
-  const textoMolar = () => isFinite(molar(i)) ? molar(i).toFixed(4) + uMol() : '<vacío>';
+  const i = D.corr.indexOf(s), r = R && R[i], pct = uni0(s) === 'pct';
   const ver = s.ver || { F: true };
+  const calculado = k => { const v = k === 'F' ? masa(i) : k === 'N' ? molar(i) : r ? r[k] : NaN; return v != null && isFinite(v) ? red(conv(v, k, uni(s, k), 1)) : '<vacío>'; };
+  const fila = (t, k) => `<tr><td>${t}</td><td style="white-space:nowrap"><input data-f="${k}" inputmode="decimal" class="calc" value="${esc(vacio(s[k]) ? '' : red(conv(s[k], k, uni(s, k), 1)) === 'NaN' ? s[k] : red(conv(s[k], k, uni(s, k), 1)))}" placeholder="${esc(calculado(k))}" style="width:100px"> <select data-u="${k}" style="width:84px">${Object.keys(UNI[k]).map(u => `<option${u === uni(s, k) ? ' selected' : ''}>${u}</option>`).join('')}</select></td></tr>`;
   const estado = () => {
-    const t = D.comps.some((c, j) => vacio(s.x[j])) && !r ? 'Composiciones desconocidas' : vacio(s.F) && !r ? 'Flujo desconocido' : vacio(s.T) ? 'Temperatura desconocida' : 'OK';
+    const t = comp(s).some(vacio) && !r ? 'Composiciones desconocidas' : vacio(s.F) && vacio(s.N) && !r ? 'Flujo desconocido' : vacio(s.T) ? 'Temperatura desconocida' : 'OK';
     return `<div class="${t === 'OK' ? 'ok' : 'warn'}">${t}</div>`;
   };
-  hoja(`<h2>Corriente de materia: ${esc(s.n)}</h2><div class="seg">${[['cond', 'Condiciones'], ['comp', 'Composición'], ['ver', 'Mostrar']].map(([k, t]) => `<button data-d="ws" data-o="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><table>${tab === 'ver'
-    ? [['T', 'Temperatura'], ['p', 'Presión'], ['F', 'Flujo másico'], ['mol', 'Flujo molar'], ['x', 'Fracciones']].map(([k, t]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${ver[k] ? 'checked' : ''}> ${t}</label></td></tr>`).join('')
+  const suma = () => { const t = D.comps.reduce((a, c, j) => a + (num(s.x[j] ?? '') || 0), 0); return `Suma: ${red(pct ? t * 100 : t)} ${pct ? '%' : ''} (debe ser ${pct ? 100 : 1})`; };
+  const xVal = j => vacio(s.x[j]) ? '' : isFinite(num(s.x[j])) ? red(num(s.x[j]) * (pct ? 100 : 1)) : s.x[j];
+  const cuerpo = tab === 'ver'
+    ? `<table>${[['T', 'Temperatura'], ['p', 'Presión'], ['F', 'Flujo másico'], ['mol', 'Flujo molar'], ['x', 'Fracciones']].map(([k, t]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${ver[k] ? 'checked' : ''}> ${t}</label></td></tr>`).join('')}</table><button class="btn" data-d="todas">Aplicar a todas las corrientes</button>`
     : tab === 'cond'
-    ? fila('Nombre', 'n', s.n) + fila('Temperatura (°C)', 'T', s.T, r && r.T) + fila('Presión (atm)', 'p', s.p ?? '', r && r.p) + fila(`Flujo másico (${D.unidad})`, 'F', s.F, r && r.F) + `<tr><td>Flujo molar</td><td id="molar">${esc(textoMolar())}</td></tr><tr><td>Fase vapor</td><td><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}></td></tr>`
-    : D.comps.map((c, j) => fila(esc(c) + ' (fracción másica)', j, s.x[j], r && r.x[j])).join('')}</table>${tab === 'ver' ? '<button class="btn" data-d="todas">Aplicar a todas las corrientes</button>' : ''}
+    ? `<table><tr><td>Nombre</td><td><input data-f="n" value="${esc(s.n)}"></td></tr>${fila('Temperatura', 'T')}${fila('Presión', 'p')}${fila('Flujo másico', 'F')}${fila('Flujo molar', 'N')}<tr><td>Fase vapor</td><td><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}></td></tr></table>`
+    : `<label class="campo">Fracción másica en<select data-u="x"><option value="uno"${pct ? '' : ' selected'}>Tanto por uno</option><option value="pct"${pct ? ' selected' : ''}>Porcentaje (%)</option></select></label>
+      <table>${D.comps.map((c, j) => `<tr><td>${esc(c)}</td><td><input data-f="${j}" inputmode="decimal" class="calc" value="${esc(xVal(j))}" placeholder="${r ? red(r.x[j] * (pct ? 100 : 1)) : '<vacío>'}">${pct ? ' %' : ''}</td></tr>`).join('')}</table>
+      <small id="suma">${suma()}</small><br><button class="btn" data-d="norm">Normalizar</button>`;
+  hoja(`<h2>Corriente de materia: ${esc(s.n)}</h2><div class="seg">${[['cond', 'Condiciones'], ['comp', 'Composición'], ['ver', 'Mostrar']].map(([k, t]) => `<button data-d="ws" data-o="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>${cuerpo}
   <div id="est">${estado()}</div><button class="btn" data-d="desc">Desconectar</button><button class="grande" data-d="cerrar">Cerrar</button>`);
   $('#hoja').dataset.s = i;
   $('#hoja').oninput = e => {
     const m = e.target.dataset.ver;
     if (m) { s.ver = { ...(s.ver || { F: true }), [m]: e.target.checked }; guardar(); return lienzo(); }
     const k = e.target.dataset.f; if (!k) return;
-    if (k === 'vap') s.vap = e.target.checked; else if (/^\d+$/.test(k)) s.x[k] = e.target.value; else s[k] = e.target.value;
-    R = null; guardar(); $('#est').innerHTML = estado(); if ($('#molar')) $('#molar').textContent = textoMolar();
+    const v = e.target.value;
+    R = null;
+    if (k === 'vap') s.vap = e.target.checked;
+    else if (/^\d+$/.test(k)) s.x[k] = pct && !vacio(v) && isFinite(num(v)) ? String(+(num(v) / 100).toPrecision(10)) : v;
+    else if (k === 'n') s.n = v;
+    else {
+      s[k] = conv(v, k, uni(s, k), 0);
+      if (k === 'F' || k === 'N') { const otro = k === 'F' ? 'N' : 'F', campo = $(`#hoja [data-f="${otro}"]`); s[otro] = ''; campo.value = ''; campo.placeholder = calculado(otro); }
+    }
+    guardar(); $('#est').innerHTML = estado(); if ($('#suma')) $('#suma').textContent = suma();
   };
+}
+const uni0 = s => (s.u && s.u.x) || 'uno';
+/* cambiar de unidad: el número escrito se conserva y pasa a leerse en la nueva unidad */
+function cambiarUnidad(k, u) {
+  const s = D.corr[$('#hoja').dataset.s];
+  if (k !== 'x' && !vacio(s[k])) s[k] = conv(conv(s[k], k, uni(s, k), 1), k, u, 0);
+  s.u = { ...(s.u || {}), [k]: u }; R = k === 'x' ? R : null; guardar(); hojaCorriente(s, k === 'x' ? 'comp' : 'cond');
+}
+function normalizar() {
+  const s = D.corr[$('#hoja').dataset.s], x = D.comps.map((c, j) => num(s.x[j] ?? '') || 0), t = x.reduce((a, v) => a + v, 0);
+  if (!(t > 0) || x.some(v => v < 0)) return;
+  snap(); s.x = x.map(v => String(+(v / t).toPrecision(10))); s.u = { ...(s.u || {}), x: 'uno' }; R = null; guardar(); hojaCorriente(s, 'comp');
 }
 function hojaEnergia(s) {
   const i = D.ener.indexOf(s), Qc = qEner(s);
@@ -419,7 +467,6 @@ function vistaComps() {
   const l = todos(), grupos = ['Todas', ...new Set(l.map(c => c.g))];
   $('#compv').innerHTML = `<div class="card"><h3>Mi lista de componentes (${D.comps.length})</h3><div class="scroll"><table><tr><th>Componente</th><th>Grupo</th><th></th></tr>
   ${D.comps.map(n => `<tr><td>${esc(n)}</td><td>${(l.find(c => c.n === n) || {}).g || '—'}</td><td><button class="x" data-d="quitar" data-o="${esc(n)}">×</button></td></tr>`).join('') || '<tr><td colspan="3">Agrega componentes desde la base de datos.</td></tr>'}</table></div>
-  <label class="campo">Unidad de flujo<select id="uni">${['g/h', 'kg/h'].map(u => `<option${D.unidad === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label>
   <button class="grande" data-d="tab" data-o="sim"${D.comps.length ? '' : ' disabled'}>Ir a simulación</button></div>
   <div class="card"><h3>Base de datos</h3><label class="campo">Familia<select id="fam">${grupos.map(g => `<option${g === fam ? ' selected' : ''}>${g}</option>`).join('')}</select></label>
   <label class="campo">Buscar<input id="buscar" value="${esc(busca)}" placeholder="Nombre o fórmula"></label><div class="scroll"><table><tbody id="disp"></tbody></table></div></div>
@@ -467,8 +514,8 @@ function pestana(p) {
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#side').dataset.tab = pest;
   document.querySelectorAll('#side [data-d=tab]').forEach(b => b.classList.toggle('on', b.dataset.o === pest));
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
-  if (pest === 'menu') aviso('Elige una opción · v22');
-  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v22' : 'Añadir reacciones · v22'); } else pintar();
+  if (pest === 'menu') aviso('Elige una opción · v23');
+  else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? 'Añadir componentes · v23' : 'Añadir reacciones · v23'); } else pintar();
 }
 /* ---------- pantalla y eventos ---------- */
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden>
@@ -579,6 +626,7 @@ const clic = e => {
   if (d === 'ener') hojaEnergia(D.ener[v]);
   if (d === 'soltarE') { snap(); D.ener[v].b = 0; cambio(); hojaBloque(b); }
   if (d === 'nuevareac') { cerrar(); pestana('reac'); $('#reacv details').open = true; }
+  if (d === 'norm') normalizar();
   if (d === 'todas') { const v = D.corr[$('#hoja').dataset.s].ver || { F: true }; D.corr.forEach(c => c.ver = { ...v }); guardar(); pintar(); }
   if (d === 'borrar' || d === 'unir') { modo = modo === d ? '' : d; origen = 0; pintar(); }
   if (d === 'tipo') { if (b.n === `${TIPOS[b.t][0]} ${b.id}`) b.n = `${TIPOS[v][0]} ${b.id}`; b.t = v; R = null; hojaBloque(b); }
@@ -602,6 +650,7 @@ $('#diag').addEventListener('change', e => {
   e.stopPropagation();
   const k = e.target.dataset.con;
   if (k) asignar(bl(+$('#hoja').dataset.b), k, e.target.value.trim());
+  if (e.target.dataset.u) cambiarUnidad(e.target.dataset.u, e.target.value);
   if (e.target.dataset.eb) { const s = D.ener[$('#hoja').dataset.e]; s.b = +e.target.value; const b = bl(s.b); if (b) colocar(s, b, true, true); R = null; guardar(); hojaEnergia(s); }
   if (e.target.id === 'fam') { fam = e.target.value; filas(); }
   if (e.target.id === 'uni') { D.unidad = e.target.value; R = null; guardar(); }
