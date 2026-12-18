@@ -185,6 +185,103 @@ function hojaConexionTq(ref) {
     $('#tqk').innerHTML = s.tqe ? K(nomEntr(s.tqe), kEntr(s.tqe)) : 'Elige el tipo de entrada para ver su K.'; lienzo();
   };
 }
+/* arrastres propios del tanque: puntito de conexión (se mueve por la pared) y botoncito del nivel del agua (aparece con doble clic) */
+let tqArr = null;
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest) return;
+  const hs = e.target.closest('[data-tqh]');
+  if (hs) { const b = bl(+hs.closest('[data-b]').dataset.b); if (!b) return; e.preventDefault(); e.stopPropagation(); snap(); tqArr = { tipo: 'esc', b }; return; }
+  const hn = e.target.closest('[data-nvh]');
+  if (hn) { const b = bl(+hn.closest('[data-b]').dataset.b); if (!b) return; e.preventDefault(); e.stopPropagation(); tqArr = { tipo: 'niv', b }; return; }
+  const dc = e.target.closest('#diag [data-tqc]');
+  if (dc && !modo) { e.preventDefault(); e.stopPropagation(); tqArr = { tipo: 'dot', ref: dc.dataset.tqc, x: e.clientX, y: e.clientY, movio: false }; return; }
+  if (tqNivAct && e.target.closest('#diag')) { tqNivAct = 0; setTimeout(lienzo, 0); }
+}, true);
+addEventListener('pointermove', e => {
+  if (!tqArr) return;
+  if (tqArr.tipo === 'niv') { const b = tqArr.b, p = enLienzo(e), by = P(b.x, b.y)[1]; tqDatos(b).niv = Math.max(.05, Math.min(.95, (by + tqH(b) - p.y) / (2 * tqH(b)))); return lienzo(); }
+  if (tqArr.tipo === 'esc') { const b = tqArr.b, p = enLienzo(e), [bx, by] = P(b.x, b.y); tqDatos(b).esc = +Math.max(.5, Math.min(3, ((p.x - bx) / TQ_W + (p.y - by) / TQ_H) / 2)).toFixed(2); return lienzo(); }
+  if (!tqArr.movio && Math.hypot(e.clientX - tqArr.x, e.clientY - tqArr.y) < 5) return;
+  const [i, kk] = tqArr.ref.split(':'), s = D.corr[+i], b = s && bl(kk === 'a' ? s.a : s.de); if (!b) return;
+  if (!tqArr.movio) { tqArr.movio = true; snap(); tqArr.L = tqPuerto(b, (s.tqp && s.tqp[kk]) || [0, 0]).L; }
+  const p = enLienzo(e); puntoTq(s, kk, b, [p.x, p.y]);
+  /* si el punto pasa a otro lado del tanque, la flecha de la corriente lo acompaña */
+  const L = tqPuerto(b, s.tqp[kk]).L; if (L !== tqArr.L) { tqArr.L = L; if (!(s.de && s.a)) colocarTq(s, b, kk); }
+  lienzo();
+});
+const finTq = () => { if (!tqArr) return; const a = tqArr; tqArr = null; if (a.tipo === 'niv' || a.tipo === 'esc' || a.movio) { guardar(); return lienzo(); } hojaConexionTq(a.ref); };
+addEventListener('pointerup', finTq); addEventListener('pointercancel', () => { tqArr = null; });
+const esCodoE = n => /^Codo/.test(n);
+/* nombre con numeración propia: Tubería 1, Tubería 2…; Codo 1 de 90°, Codo 2 de 90°, Codo 1 de 45°…; otros equipos: nombre (1), (2)… */
+const fmtNombre = (nom, k) => esTubo(nom) ? `Tubería ${k}` : /^Codo de /.test(nom) ? nom.replace(/^Codo de /, `Codo ${k} de `) : `${nom} (${k})`;
+function migraNombres() {
+  if (!D || !D.bloques) return;
+  const viejo = b => b.eq && EQ[b.eq] && new RegExp('^' + EQ[b.eq].n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\d+$').test(b.n || '');
+  D.bloques.filter(viejo).sort((p, q) => p.id - q.id).forEach(b => { b.n = nombreNuevo(b.eq); });
+}
+function nombreNuevo(nom) {
+  const re = new RegExp('^' + fmtNombre(nom, '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('@@', '(\\d+)') + '$');
+  let m = 0; D.bloques.forEach(z => { const r = re.exec(z.n || ''); if (r && +r[1] > m) m = +r[1]; });
+  return fmtNombre(nom, m + 1);
+}
+const esAcc = n => (['valv', 'codo'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n)) && !esCodoE(n);
+const tuboB = b => !!(b.eq && esTubo(b.eq));
+/* medio ancho y medio alto del bloque en pantalla: el tubo es largo y delgado */
+const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : tanqueB(b) ? [tqW(b), tqH(b)] : [28, 28];
+const inv = (X, Y) => ancho() ? [Y, X / 1.5] : [X, Y];
+const rad = t => (t.ang || 0) * Math.PI / 180;
+const dirT = t => [Math.cos(rad(t)), Math.sin(rad(t))];
+/* del eje del tubo (u a lo largo, v a lo ancho) a la pantalla y al revés */
+const pAbs = (t, u, v = 0) => { const [X, Y] = P(t.x, t.y), [c, s] = dirT(t); return [X + u * c - v * s, Y + u * s + v * c]; };
+const pLoc = (t, p) => { const [X, Y] = P(t.x, t.y), [c, s] = dirT(t), a = p.x - X, b = p.y - Y; return [a * c + b * s, -a * s + b * c]; };
+const finTubo = (t, ext) => pAbs(t, ext === 'r' ? semi(t)[0] : -semi(t)[0], 0);
+const limDx = (t, a) => { const m = semi(t)[0] - 16; return Math.max(-m, Math.min(m, a.dx || 0)); };
+/* los accesorios enganchados siguen al tubo: los deslizantes guardan su posición a lo largo (dx); los codos, la punta (ext) */
+function sincAcc() {
+  D.bloques.forEach(a => {
+    if (!a.en) return;
+    const t = bl(a.en); if (!t || !tuboB(t)) { delete a.en; delete a.dx; delete a.ext; return; }
+    let X, Y;
+    if (a.ext) { [X, Y] = finTubo(t, a.ext); if (a.en2) { const t2 = bl(a.en2); if (!t2 || !tuboB(t2) || Math.hypot(finTubo(t2, a.ext2)[0] - X, finTubo(t2, a.ext2)[1] - Y) > 14) { delete a.en2; delete a.ext2; } } } else { a.dx = limDx(t, a); [X, Y] = pAbs(t, a.dx, 0); }
+    [a.x, a.y] = inv(X, Y).map(Math.round);
+  });
+}
+const tuboBajo = p => D.bloques.find(t => tuboB(t) && !t.en && (([u, v]) => Math.abs(u) <= semi(t)[0] && Math.abs(v) <= 40)(pLoc(t, p)));
+/* punta de tubo libre más cercana al punto (para colocar o mover codos) */
+const puntaCerca = (p, excl) => {
+  for (const t of D.bloques) {
+    if (!tuboB(t) || t.en) continue;
+    for (const ext of ['l', 'r']) { const e = finTubo(t, ext); if (Math.hypot(p.x - e[0], p.y - e[1]) < 50 && !ocupada(t, ext, excl)) return { t, ext }; }
+  }
+  return null;
+};
+const salida = (t, ext) => { const [c, s] = dirT(t); return ext === 'r' ? [c, s] : [-c, -s]; };
+const ocupada = (t, ext, excl) => D.bloques.some(a => a.id !== excl && ((a.en === t.id && a.ext === ext) || (a.en2 === t.id && a.ext2 === ext)));
+/* tubos unidos entre sí por codos: se mueven juntos */
+const grupoUnido = t => {
+  const set = new Set([t]); let ch = true;
+  while (ch) { ch = false; D.bloques.forEach(a => { if (a.en2) { const A = bl(a.en), B = bl(a.en2); if (A && B && set.has(A) !== set.has(B)) { set.add(A); set.add(B); ch = true; } } }); }
+  return set;
+};
+/* tuberías unidas por codos = un solo tramo: sus corrientes solo se conectan en los extremos.
+   La tubería de id menor representa al tramo en los balances */
+const repTramo = id => {
+  const b = bl(id); if (!b || !tuboB(b) || b.en) return id;
+  let m = id; grupoUnido(b).forEach(g => { if (g.id < m) m = g.id; }); return m;
+};
+const intermedia = b => tuboB(b) && !b.en && repTramo(b.id) !== b.id;
+/* resuelve con cada tramo como un solo bloque: las corrientes pasan a apuntar a su tubería representante */
+function conTramos(f) {
+  if (!D.bloques.some(intermedia)) return f();
+  const corr = D.corr, bloques = D.bloques, ener = D.ener, rep = new Map(bloques.map(b => [b.id, repTramo(b.id)]));
+  const r = id => rep.get(id) ?? id;
+  try {
+    D.corr = corr.map(c => ({ ...c, a: r(c.a), de: r(c.de) }));
+    D.ener = ener.map(e => ({ ...e, b: r(e.b) }));
+    D.bloques = bloques.filter(b => r(b.id) === b.id);
+    return f();
+  } finally { D.corr = corr; D.bloques = bloques; D.ener = ener; }
+}
 /* accesorios enganchados a una tubería. Un codo entre dos tubos se cuenta una sola vez:
    lo lleva la tubería más delgada (si tienen el mismo diámetro, la primera que se unió al codo) */
 const accDe = t => D.bloques.filter(a => {
