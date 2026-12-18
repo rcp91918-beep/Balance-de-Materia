@@ -4,6 +4,70 @@ const TIPOS = { bal:['Balance','M-10-10H10V10H-10ZM-4-5V5M-4-5Q6-5-4 0Q7 1-4 5']
 const $ = s => document.querySelector(s), num = v => Number(String(v).replace(',', '.')), vacio = v => v === '' || v == null || v === '?';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
 const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path class="ic" d="${TIPOS[t][1]}"/></svg>`;
+/* ---------- Paleta por categorías (v4.1) ---------- */
+const trazo = d => `<path class="ic" d="${d}"/>`;
+const tubo = (txt, n, info) => ({ n, info, vb: '-24 -16 48 32', w: 62, h: 38, svg: `<path class="ic" d="M-22-9H22M-22 9H22M-22-9V9M22-9V9"/><text class="ict" y="4" text-anchor="middle">${txt}</text>` });
+const pr = (n, d, info, extra = '') => ({ n, info, svg: trazo(d) + extra });
+const CATS = [['todo', 'Mostrar todo'], ['reac', 'Reactores'], ['sepa', 'Separadores'], ['aju', 'Ajuste'], ['tubo', 'Tuberías'], ['mezc', 'Mezcladores'], ['valv', 'Válvulas'], ['codo', 'Codos'], ['otro', 'Otros'], ['bomb', 'Bombas']];
+/* { t } = equipo que ya funciona en el diagrama; el resto son "próximamente" hasta que se coloquen en el área de trabajo */
+const PAL = {
+  reac: [{ t: 'rea' }, pr('Reactor CSTR', 'M-9-9V7Q-9 12 0 12Q9 12 9 7V-9M0-13V5M-5 5H5', 'Tanque agitado de mezcla completa'), pr('Reactor PFR', 'M-14-5H14V5H-14ZM-9-5V5M-3-5V5M3-5V5M9-5V5', 'Reactor tubular de flujo pistón'), pr('Reactor por lotes', 'M-8-11H8V7Q8 12 0 12Q-8 12-8 7ZM-4-3Q0-6 4-3Q0 0-4 3Q0 6 4 3', 'Reactor discontinuo (batch)')],
+  sepa: [{ t: 'sep' }, { t: 'col' }, { t: 'eva' }, { t: 'tren' }, pr('Decantador', 'M-10-7H10Q14-7 14 0Q14 7 10 7H-10Q-14 7-14 0Q-14-7-10-7ZM-17 0H-14', 'Separa dos líquidos inmiscibles', '<path class="ic" d="M-12 2H12" stroke-dasharray="3 2"/>'), pr('Filtro', 'M-11-9H11V9H-11ZM-11 9L11-9M-11 3L-3-9M3 9L11 1', 'Separa sólido de líquido')],
+  aju: [{ t: 'bal' }, pr('Ajustador', 'M-9 0a9 9 0 1018 0a9 9 0 10-18 0M-6 6L6-6M6-6H1M6-6V-1', 'Varía una variable hasta cumplir una especificación')],
+  tubo: [tubo('C40', 'Acero C-40', 'Acero comercial, cédula 40'), tubo('C80', 'Acero C-80', 'Acero comercial, cédula 80'), tubo('C160', 'Acero C-160', 'Acero comercial, cédula 160'), tubo('40S', 'Inox. 40S', 'Acero inoxidable, cédula 40S'), tubo('Gal', 'Galvanizado', 'Acero galvanizado'), tubo('HF', 'Hierro fundido', 'Hierro fundido'), tubo('HD', 'Hierro dúctil', 'Hierro dúctil'), tubo('PVC40', 'PVC C-40', 'PVC, cédula 40'), tubo('PVC80', 'PVC C-80', 'PVC, cédula 80'), tubo('Cu', 'Cobre tipo L', 'Cobre, tipo L'), tubo('PE', 'Polietileno', 'Polietileno de alta densidad (HDPE)'), tubo('Conc', 'Concreto', 'Concreto')],
+  mezc: [{ t: 'mez' }, pr('Divisor', 'M-12 0H0M0 0L12-8M0 0H12M0 0L12 8', 'Divide una corriente en varias'), pr('Mezclador estático', 'M-14-5H14V5H-14ZM-10 5L-5-5M-5 5L0-5M0 5L5-5M5 5L10-5', 'Mezclador en línea sin partes móviles')],
+  valv: [
+    pr('Compuerta', 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4', 'Válvula de compuerta (gate)'),
+    pr('Globo', 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4', 'Válvula de globo', '<circle class="ic" r="3.5"/>'),
+    pr('Bola', 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4', 'Válvula de bola', '<circle class="ic" r="6"/>'),
+    pr('Mariposa', 'M-14-6H14M-14 6H14M0-6V-11M-4-11H4', 'Válvula de mariposa', '<ellipse class="ic" rx="2.5" ry="6"/>'),
+    pr('Retención', 'M-8-7V7L6 0ZM6-7V7M-14 0H-8M6 0H14', 'Válvula de retención (check)'),
+    pr('Control', 'M-10-5V5L0 0ZM10-5V5L0 0ZM-14 0H-10M10 0H14M0 0V-6M-6-6A6 6 0 0 1 6-6Z', 'Válvula de control con actuador'),
+    pr('Seguridad', 'M0 12V3M-7 3H7L0-5ZM0-5V-7L-3-8.5L3-11.5L-3-13', 'Válvula de seguridad / alivio')],
+  codo: [
+    pr('Codo 90°', 'M-14-6H6V14M-14 6H-6V14', 'Codo de 90°, radio corto'),
+    pr('Codo 90° largo', 'M-14-6H-4Q6-6 6 4V14M-14 6H-8Q-6 6-6 8V14', 'Codo de 90°, radio largo'),
+    pr('Codo 45°', 'M-14-6H-4L12 10M-14 6H-8L2 16', 'Codo de 45°'),
+    pr('Tee', 'M-14-6H14M-14 6H-6V14M14 6H6V14', 'Tee (derivación a 90°)'),
+    pr('Retorno 180°', 'M-14-10H0A10 10 0 010 10H-14M-14-4H0A4 4 0 010 4H-14', 'Retorno de 180°'),
+    pr('Reducción', 'M-14-8H-2L8-4H14M-14 8H-2L8 4H14', 'Reducción de diámetro'),
+    pr('Ampliación', 'M-14-4H-8L2-8H14M-14 4H-8L2 8H14', 'Ampliación de diámetro')],
+  otro: [{ t: 'cal' },
+    pr('Intercambiador', 'M-12-8H12V8H-12ZM-12-3H12M-12 3H12M-8-8V8M8-8V8', 'Intercambiador de calor de tubos y coraza'),
+    pr('Tanque', 'M-12-6H12Q15-6 15 0Q15 6 12 6H-12Q-15 6-15 0Q-15-6-12-6ZM-8 6V12M8 6V12M-11 12H-5M5 12H11', 'Tanque de almacenamiento'),
+    pr('Compresor', 'M-10-9L10-4V4L-10 9ZM-14 0H-10M10 0H14', 'Compresor de gas'),
+    pr('Turbina', 'M-10-4L10-9V9L-10 4ZM-14 0H-10M10 0H14', 'Turbina de gas o vapor'),
+    pr('Orificio', 'M-14-6H14M-14 6H14M0-6V-2M0 2V6M-6-6V-11M6-6V-11', 'Medidor de caudal de orificio')],
+  bomb: [
+    pr('Centrífuga', 'M-9 2a9 9 0 1018 0a9 9 0 10-18 0M0-7V-12H14M-14 2H-9M-4-3L5 2L-4 7', 'Bomba centrífuga'),
+    pr('De engranes', 'M-12-8H12V8H-12ZM-8 0a4 4 0 108 0a4 4 0 10-8 0M0 0a4 4 0 108 0a4 4 0 10-8 0', 'Bomba de engranes (desplazamiento positivo)'),
+    pr('De pistón', 'M-12-6H4V6H-12ZM-4-6V6M4 0H14', 'Bomba reciprocante de pistón'),
+    pr('De diafragma', 'M-9 0a9 9 0 1018 0a9 9 0 10-18 0M-9 0Q0 7 9 0', 'Bomba de diafragma'),
+    pr('De tornillo', 'M-13-6H13V6H-13ZM-13 0H13M-9-6L-6 6M-3-6L0 6M3-6L6 6', 'Bomba de tornillo'),
+    pr('Sumergible', 'M-5-2H5V8H-5ZM-7 8H7V13H-7ZM0-2V-13H12', 'Bomba sumergible')]
+};
+let nEf = 3, pCat = (() => { try { return localStorage.getItem('ent_pcat'); } catch (e) { return null; } })();
+if (!CATS.some(c => c[0] === pCat)) pCat = 'todo';
+const nomItem = it => it.t ? (it.t === 'tren' ? 'Evap. de efectos' : TIPOS[it.t][0]) : it.n;
+const itemBtn = it => {
+  if (it.t === 'tren') return `<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos">${[1, 2, 3].map(k => `<option value="${k}"${k === nEf ? ' selected' : ''}>${k} ef.</option>`).join('')}</select></div>`;
+  if (it.t) return `<button data-p="${it.t}">${icono(it.t)}<small>${TIPOS[it.t][0]}</small></button>`;
+  return `<button class="pr" data-q="${esc(it.n)}" title="${esc(it.info || '')}"><svg viewBox="${it.vb || '-16 -16 32 32'}" width="${it.w || 30}" height="${it.h || 30}">${it.svg}</svg><small>${esc(it.n)}</small></button>`;
+};
+function renderPal() {
+  const bus = ($('#pbus').value || '').trim().toLowerCase();
+  $('#pcats').innerHTML = CATS.map(c => `<button data-c="${c[0]}" class="${!bus && c[0] === pCat ? 'on' : ''}">${c[1]}</button>`).join('');
+  let h;
+  if (bus) h = CATS.slice(1).flatMap(c => PAL[c[0]]).filter(it => (nomItem(it) + ' ' + (it.info || '')).toLowerCase().includes(bus)).map(itemBtn).join('') || '<p class="pvac">Sin resultados</p>';
+  else if (pCat === 'todo') h = CATS.slice(1).map(c => `<div class="ptit">${c[1]}</div>${PAL[c[0]].map(itemBtn).join('')}`).join('');
+  else h = PAL[pCat].map(itemBtn).join('');
+  $('#pitems').innerHTML = h;
+}
+let pAviso = 0;
+function avisoPal(t) {
+  let z = $('#ptoast'); if (!z) { document.body.insertAdjacentHTML('beforeend', '<div id="ptoast"></div>'); z = $('#ptoast'); }
+  z.textContent = t; z.classList.add('ver'); clearTimeout(pAviso); pAviso = setTimeout(() => z.classList.remove('ver'), 2600);
+}
 
 let D; try { D = JSON.parse(localStorage.getItem('ent_diag')); } catch (e) {}
 /* quien abre por primera vez empieza en blanco */
@@ -1184,8 +1248,16 @@ function xExportar() {
   $('#xmsg').textContent = n || mal ? `Enviadas ${n} celda(s) a las corrientes${mal ? ` · ${mal} con error` : ''}` : 'Ninguna celda tiene vínculo de exportación (clic derecho › Exportar)';
 }
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><span class="sep"></span><button class="ib" data-d="zmenos" title="Alejar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M16 16l5 5"/></svg></button><button class="ib" data-d="zmas" title="Acercar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M11 8v6M16 16l5 5"/></svg></button><button class="ib req-s" data-d="resolver" title="Simular" disabled><svg viewBox="0 0 24 24"><path d="M7 4l13 8l-13 8z"/></svg></button><button class="ib req-s solo-sim" data-d="unir" title="Conectar" disabled><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 104 0a2 2 0 10-4 0M15 19a2 2 0 104 0a2 2 0 10-4 0M7 9v4a3 3 0 003 3h5"/></svg></button><button class="ib req-s solo-sim" data-d="borrar" title="Borrar objeto" disabled><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><h2 id="tbtitulo"></h2><i id="luz" title="Estado de la simulación"></i><button class="ib" data-d="resolver" title="Simular"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8l4 16l3-8h4"/></svg></button><button class="ib" data-d="tema" data-o="dia" title="Modo día"><svg viewBox="0 0 24 24"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button class="ib" data-d="tema" data-o="noche" title="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Resultados</button><button class="tabb req-ab" data-d="tab" data-o="xl" disabled>Hoja de cálculo</button></div></div>
-<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><div id="xl"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer id="pal"><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#ff6a00"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos"><option value="1">1 ef.</option><option value="2">2 ef.</option><option value="3" selected>3 ef.</option></select></div></div>
+<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><div id="xl"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer id="pal"><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#ff6a00"/></svg><small>Energía</small></button></div><div class="pbody"><div class="pcats" id="pcats"></div><div class="pder"><input type="search" id="pbus" placeholder="Buscar equipo" aria-label="Buscar equipo" autocomplete="off"><div class="paleta" id="pitems"></div></div></div>
 </footer><div id="estbar"></div><button id="best" data-d="estoc" title="Mostrar barra de estado" aria-label="Mostrar barra de estado">⌃</button><div id="hoja" hidden></div></section>`);
+renderPal();
+$('#pal').addEventListener('click', e => {
+  const c = e.target.closest('[data-c]'), q = e.target.closest('[data-q]');
+  if (c) { pCat = c.dataset.c; try { localStorage.setItem('ent_pcat', pCat); } catch (x) {} $('#pbus').value = ''; renderPal(); }
+  else if (q) avisoPal(`«${q.dataset.q}» se podrá colocar en el área de trabajo en el siguiente paso.`);
+});
+$('#pbus').addEventListener('input', renderPal);
+$('#pal').addEventListener('change', e => { if (e.target.id === 'nefectos') nEf = +e.target.value; });
 document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="mis">Mis simulaciones</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const ETQ = { tablas: 'Tablas de vapor', psat: 'Ec. de Antoine', balance: 'Cálculo de Entalpías', fav: 'Favoritos' };
@@ -1495,8 +1567,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 4.0</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 4.0</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 4.1</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 4.1</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
