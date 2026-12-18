@@ -233,7 +233,7 @@ const ACC = {
   'Codo de 90°': 30, 'Codo de 90° y radio largo': 20, 'Codo de 45°': 16, 'Codo de 90° para calle': 50, 'Codo de 45° para calle': 26, 'Codo de retorno': 50,
   'Te, flujo por la línea principal': 20, 'Te, flujo por la ramificación': 60
 };
-const KFIJO = { 'Entrada con bordes cuadrados': .5, 'Entrada achaflanada': .25 };
+const KFIJO = { 'Entrada con bordes cuadrados': .5, 'Entrada proyectada': 1, 'Salida a tanque': 1, 'Entrada achaflanada': .25 };
 const KREDOND = { '0': .5, '0.02': .28, '0.04': .24, '0.06': .15, '0.10': .09 };
 /* K de un accesorio por su nombre; null si no hay dato (por ejemplo el orificio) */
 function kAcc(nombre, Dmm) {

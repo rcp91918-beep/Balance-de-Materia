@@ -8,7 +8,7 @@ const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path cl
 const trazo = d => `<path class="ic" d="${d}"/>`;
 const tubo = (txt, n, info) => ({ n, info, code: txt, vb: '-24 -16 48 32', w: 62, h: 38, svg: `<path class="ic" d="M-22-9H22M-22 9H22M-22-9V9M22-9V9"/><text class="ict" y="4" text-anchor="middle">${txt}</text>` });
 const pr = (n, d, info, extra = '') => ({ n, info, svg: trazo(d) + extra });
-const CATS = [['todo', 'Mostrar todo'], ['reac', 'Reactores'], ['sepa', 'Separadores'], ['aju', 'Ajuste'], ['tubo', 'Tuberías'], ['mezc', 'Mezcladores'], ['valv', 'Válvulas'], ['codo', 'Codos'], ['otro', 'Otros'], ['bomb', 'Bombas']];
+const CATS = [['todo', 'Mostrar todo'], ['reac', 'Reactores'], ['sepa', 'Separadores'], ['aju', 'Ajuste'], ['tubo', 'Tuberías'], ['mezc', 'Mezcladores'], ['valv', 'Válvulas'], ['codo', 'Codos'], ['tanq', 'Tanques'], ['otro', 'Otros'], ['bomb', 'Bombas']];
 /* { t } = equipo que ya funciona en el diagrama; el resto son "próximamente" hasta que se coloquen en el área de trabajo */
 const lbl = t => `<text class="ict" y="15" text-anchor="middle" style="font-size:9px">${t}</text>`;
 const VALV = 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4';
@@ -46,6 +46,10 @@ const PAL = {
     pr('Codo de retorno', 'M-14-10H0A10 10 0 010 10H-14M-14-4H0A4 4 0 010 4H-14', 'Codo de retorno (180°)'),
     pr('Te, flujo por la línea principal', ETEE, 'Te — flujo por la línea principal', '<path class="ic" d="M-10 0H10M6-3L10 0L6 3"/>'),
     pr('Te, flujo por la ramificación', ETEE, 'Te — flujo por la ramificación', '<path class="ic" d="M-10 0H0V10M-3 6L0 10L3 6"/>')],
+  tanq: [
+    pr('Tanque abierto', 'M-11-12V10Q-11 13-8 13H8Q11 13 11 10V-12M-11-3H11M-3 13V18M3 13V18', 'Tanque totalmente abierto a la atmósfera', '<path class="ic" d="M-9 0Q-4-3 0 0Q4 3 9 0" />' + lbl('abierto')),
+    pr('Tanque con respiradero', 'M-11-9H11V10Q11 13 8 13H-8Q-11 13-11 10ZM-11 0H11M0-9V-14H6M-3 13V18M3 13V18', 'Tanque cerrado con respiradero: la superficie queda a presión atmosférica', lbl('respiradero')),
+    pr('Tanque presurizado', 'M-11-9H11V10Q11 13 8 13H-8Q-11 13-11 10ZM-11 0H11M0-9V-13M-3 13V18M3 13V18', 'Tanque cerrado presurizado: se da la presión sobre el líquido', '<circle class="ic" cx="0" cy="-17" r="4"/><path class="ic" d="M0-17L2-19"/>' + lbl('presurizado'))],
   otro: [{ t: 'cal' },
     pr('Intercambiador', 'M-12-8H12V8H-12ZM-12-3H12M-12 3H12M-8-8V8M8-8V8', 'Intercambiador de calor de tubos y coraza'),
     pr('Tanque', 'M-12-6H12Q15-6 15 0Q15 6 12 6H-12Q-15 6-15 0Q-15-6-12-6ZM-8 6V12M8 6V12M-11 12H-5M5 12H11', 'Tanque de almacenamiento'),
@@ -53,6 +57,7 @@ const PAL = {
     pr('Turbina', 'M-10-4L10-9V9L-10 4ZM-14 0H-10M10 0H14', 'Turbina de gas o vapor'),
     pr('Orificio', 'M-14-6H14M-14 6H14M0-6V-2M0 2V6M-6-6V-11M6-6V-11', 'Medidor de caudal de orificio'),
     entr('Entrada con bordes cuadrados', 'Entrada con bordes cuadrados', '-10-4H14M-10 4H14'),
+    entr('Entrada proyectada', 'Entrada proyectada hacia el interior del tanque (K = 1,0)', '-16-4H14M-16 4H14'),
     entr('Entrada achaflanada', 'Entrada achaflanada', '-10-9L-4-4H14M-10 9L-4 4H14'),
     ...['0', '0.02', '0.04', '0.06', '0.10'].map(r => entr('Entrada redond. r/D₂ = ' + r, 'Entrada redondeada (r/D2 = ' + r + ')', '-10-9Q-6-4 0-4H14M-10 9Q-6 4 0 4H14'))],
   bomb: [
@@ -73,6 +78,48 @@ const iconoBloque = b => {
   const vb = it.vb || '-16 -16 32 32', [vx, vy, vw, vh] = vb.split(' ');
   return `<svg x="${vx}" y="${vy}" width="${vw}" height="${vh}" viewBox="${vb}" style="overflow:visible">${it.svg}</svg>`;
 };
+
+/* ---------- Tanques (abierto, con respiradero, presurizado) ---------- */
+const esTanque = n => catEq[n] === 'tanq';
+const tanqueB = b => !!(b.eq && esTanque(b.eq));
+const tqTipo = b => b.eq === 'Tanque abierto' ? 'ab' : b.eq === 'Tanque con respiradero' ? 'resp' : 'pres';
+const ENTR_TQ = ['Entrada con bordes cuadrados', 'Entrada proyectada', 'Entrada achaflanada', 'Entrada redond. r/D₂ = 0.02', 'Entrada redond. r/D₂ = 0.04', 'Entrada redond. r/D₂ = 0.06', 'Entrada redond. r/D₂ = 0.10'];
+const UP_TQ = ['kPa', 'bar', 'atm', 'psi', 'Pa'];
+const tqDatos = b => (b.tq = Object.assign({ nivel: '', P: '', uP: 'kPa', ent: ENTR_TQ[0] }, b.tq || {}));
+const kTanque = b => { const k = window.Tuberias && Tuberias.kAcc(tqDatos(b).ent, 100); return k == null ? '' : k; };
+function tqLineas(b) {
+  const q = tqDatos(b), l = [], k = tqTipo(b);
+  l.push(k === 'ab' ? 'Abierto a la atmósfera' : k === 'resp' ? 'Con respiradero (P atm)' : `P = ${String(q.P).trim() === '' ? '?' : q.P} ${q.uP} (manométrica)`);
+  if (String(q.nivel).trim() !== '') l.push(`Nivel ${q.nivel} m`);
+  l.push(`${q.ent.replace('r/D₂', 'r/D')} · K = ${kTanque(b)}`);
+  return l;
+}
+function dibujaTanque(b, x, y, sel) {
+  const k = tqTipo(b), lt = tqLineas(b), W = 44, H = 56, ty = -H - 22 - 19 * lt.length;
+  const cuerpo = `M${-W} ${-H}V${H - 12}Q${-W} ${H} ${-W + 14} ${H}H${W - 14}Q${W} ${H} ${W} ${H - 12}V${-H}`;
+  const liq = `<path d="M${-W} ${-H * .2}H${W}V${H - 12}Q${W} ${H} ${W - 14} ${H}H${-W + 14}Q${-W} ${H} ${-W} ${H - 12}Z" fill="rgba(21,101,192,.22)" stroke="none"/><path class="ic" d="M${-W} ${-H * .2}Q${-W / 2} ${-H * .2 - 5} 0 ${-H * .2}T${W} ${-H * .2}"/>`;
+  let tapa = '', extra = '';
+  if (k !== 'ab') tapa = `<path class="ic" d="M${-W} ${-H}H${W}"/>`;
+  if (k === 'resp') extra = `<path class="ic" d="M0 ${-H}V${-H - 14}H12M8 ${-H - 18}L12 ${-H - 14}L8 ${-H - 10}"/>`;
+  if (k === 'pres') extra = `<path class="ic" d="M0 ${-H}V${-H - 8}"/><circle class="ic" cx="0" cy="${-H - 16}" r="8" fill="#fff"/><path class="ic" d="M0 ${-H - 16}L4 ${-H - 20}"/>`;
+  const boq = `<path class="ic" d="M-5 ${H}V${H + 14}M5 ${H}V${H + 14}"/>`;
+  return `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect x="${-W - 6}" y="${-H - 6}" width="${2 * W + 12}" height="${2 * H + 22}" fill="transparent"/>${liq}<path class="blq${sel ? ' sel' : ''}" d="${cuerpo}" fill="none" stroke-width="3"/>${tapa}${extra}${boq}${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, j) => `<text text-anchor="middle" y="${ty + 19 * (j + 1)}">${esc(s)}</text>`).join('')}`, -110, ty - 20, 220, 24 + 19 * lt.length)}</g>`;
+}
+function hojaTanque(b) {
+  const q = tqDatos(b), k = tqTipo(b), tit = b.eq;
+  const opt = (l, v) => l.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  return `<div class="card"><h3>Datos del tanque</h3>
+    <div class="info">${k === 'ab' ? 'Tanque totalmente abierto: la superficie del líquido está a la presión atmosférica.' : k === 'resp' ? 'Tanque cerrado con respiradero: la superficie del líquido queda a la presión atmosférica.' : 'Tanque cerrado y presurizado: escribe la presión que hay sobre el líquido.'}</div>
+    <label class="campo">Nivel del líquido sobre la conexión (m)<input data-tq="nivel" inputmode="decimal" value="${esc(q.nivel)}" placeholder="opcional"></label>
+    ${k === 'pres' ? `<label class="campo">Presión sobre el líquido (manométrica)<span style="white-space:nowrap"><input data-tq="P" inputmode="decimal" value="${esc(q.P)}" style="width:100px"> <select data-tq="uP" style="width:80px">${opt(UP_TQ, q.uP)}</select></span></label>` : ''}
+    <label class="campo">Conexión en el fondo (entrada/salida)<select data-tq="ent">${opt(ENTR_TQ, q.ent)}</select></label>
+    <div class="info" id="tqk">K de la conexión = <b>${kTanque(b)}</b> (cuando el fluido sale del tanque hacia la tubería). Si la tubería llega al tanque, la pérdida de salida es K = 1,0.</div></div>`;
+}
+function enlazaTanque(b) {
+  const h = $('#hoja'), q = tqDatos(b);
+  h.addEventListener('input', e => { const k = e.target.dataset.tq; if (!k || e.target.tagName === 'SELECT') return; q[k] = e.target.value; R = null; guardar(); });
+  h.addEventListener('change', e => { const k = e.target.dataset.tq; if (!k) return; q[k] = e.target.value; R = null; guardar(); const z = $('#tqk'); if (z) z.innerHTML = `K de la conexión = <b>${kTanque(b)}</b> (cuando el fluido sale del tanque hacia la tubería). Si la tubería llega al tanque, la pérdida de salida es K = 1,0.`; lienzo(); });
+}
 const esCodoE = n => /^Codo/.test(n);
 const esAcc = n => (['valv', 'codo'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n)) && !esCodoE(n);
 const tuboB = b => !!(b.eq && esTubo(b.eq));
@@ -141,7 +188,17 @@ const accDe = t => D.bloques.filter(a => {
   const o = bl(a.en === t.id ? a.en2 : a.en); if (!o || !window.Tuberias) return a.en === t.id;
   const dm = z => { const v = Tuberias.diametro(z); return isFinite(v) ? v : 1e9; }, d1 = dm(t), d2 = dm(o);
   return d1 < d2 - 1e-9 || (Math.abs(d1 - d2) <= 1e-9 && a.en === t.id);
-}).map(a => ({ n: a.n, eq: a.eq }));
+}).map(a => ({ n: a.n, eq: a.eq })).concat(accTanques(t));
+/* tanques unidos por una corriente al tramo: sale del tanque = conexión del fondo; llega al tanque = salida (K = 1) */
+function accTanques(t) {
+  const rp = repTramo(t.id), dentro = id => !!id && repTramo(id) === rp, r = [];
+  D.corr.forEach(c => {
+    const de = bl(c.de), a = bl(c.a);
+    if (de && tanqueB(de) && dentro(c.a)) r.push({ n: `Conexión de ${de.n}`, eq: tqDatos(de).ent });
+    if (a && tanqueB(a) && dentro(c.de)) r.push({ n: `Salida hacia ${a.n}`, eq: 'Salida a tanque' });
+  });
+  return r;
+}
 /* flujo másico (kg/h) que recorre el tramo: el de su corriente de entrada ya resuelta (simula si hace falta) */
 function flujoTramo(t, simula = true) {
   if (!R && simula) simular();
@@ -931,14 +988,18 @@ function lienzo() {
     } else if (b.en) {
       const t = bl(b.en), ta = t ? (t.ang || 0) : 0;
       tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${ta}) scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>`, -80, 30, 160, 22)}</g>`;
+    } else if (tanqueB(b)) {
+      const nl = tqLineas(b).length;
+      minX = Math.min(minX, x - 130); maxX = Math.max(maxX, x + 130); minY = Math.min(minY, y - 130 - 19 * nl); maxY = Math.max(maxY, y + 90);
+      tarjetas += dibujaTanque(b, x, y, origen === b.id);
     } else if (tuboB(b)) {
       const [hw] = semi(b), r = rad(b), ang = b.ang || 0, tr = ang > 90 && ang <= 270 ? 180 : 0;
       /* datos que el usuario marcó en "Mostrar" (caudal, Reynolds, f), debajo de la tubería */
       const lt = window.Tuberias ? Tuberias.etiquetas(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
       const ex = Math.abs(hw * Math.cos(r)) + 24, ey = Math.abs(hw * Math.sin(r)) + 50;
-      minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey); maxY = Math.max(maxY, y + ey + 19 * lt.length);
-      const ty = -ext - 10;
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>`, -90, ty - 20, 180, 24)}${lt.length ? etiqueta(b, lt.map((s, k) => `<text text-anchor="middle" y="${yb + 19 * k}">${esc(s)}</text>`).join(''), -90, yb - 16, 180, 19 * lt.length + 6) : ''}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
+      minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey); minY = Math.min(minY, y - ey - 19 * lt.length); maxY = Math.max(maxY, y + ey);
+      const ty = -ext - 10 - 19 * lt.length;
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (k + 1)}">${esc(s)}</text>`).join('')}`, -90, ty - 20, 180, 24 + 19 * lt.length)}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
@@ -1074,7 +1135,7 @@ function hojaBloque(b, nota = '', bien = false) {
     <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
   const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
-  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
+  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
   ${salidasReactor(b)}
@@ -1092,6 +1153,7 @@ function hojaBloque(b, nota = '', bien = false) {
   };
   $('#hoja').dataset.b = b.id;
   if (b.eq && esTubo(b.eq) && window.Tuberias) Tuberias.enlazar($('#hoja'), b, guardar, ctxTubo(b));
+  if (b.eq && esTanque(b.eq)) enlazaTanque(b);
 }
 /* conecta una corriente existente al bloque o crea una nueva con ese nombre */
 function asignar(b, k, nombre) {
