@@ -233,7 +233,7 @@ const ACC = {
   'Codo de 90°': 30, 'Codo de 90° y radio largo': 20, 'Codo de 45°': 16, 'Codo de 90° para calle': 50, 'Codo de 45° para calle': 26, 'Codo de retorno': 50,
   'Te, flujo por la línea principal': 20, 'Te, flujo por la ramificación': 60
 };
-const KFIJO = { 'Entrada con bordes cuadrados': .5, 'Entrada proyectada': 1, 'Salida a tanque': 1, 'Entrada achaflanada': .25 };
+const KFIJO = { 'Entrada con bordes cuadrados': .5, 'Entrada proyectada': .78, 'Salida a tanque': 1, 'Entrada achaflanada': .25 };
 const KREDOND = { '0': .5, '0.02': .28, '0.04': .24, '0.06': .15, '0.10': .09 };
 /* K de un accesorio por su nombre; null si no hay dato (por ejemplo el orificio) */
 function kAcc(nombre, Dmm) {
@@ -433,6 +433,7 @@ function formulario(b, ctx) {
     ${campo('K', 'K adicional (manual)', '0')}${campo('rho', 'Densidad ρ (kg/m³)')}${campo('mu', 'Viscosidad μ (Pa·s)')}
     <h3 style="margin-top:12px">Mostrar en el diagrama</h3>
     <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción'], ['L', 'Longitud'], ['dP', 'Caída de presión']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label>${k === 'dP' ? ` <select data-tup="1" style="width:92px;margin-left:8px">${unidadesP(ctx).map(x => `<option${x === unidadP(d, ctx) ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table>
+    <button class="btn" data-tf-todas="1">Aplicar a todas las tuberías</button>
     <button class="btn" data-tf-calc="1">Calcular</button><div id="tf-res"></div></div>`;
 }
 function calcularEn(box, d, ctx) {
@@ -470,6 +471,11 @@ function enlazar(root, b, guardar, ctx) {
     guardar(); ver(); redib();
   });
   box.querySelector('[data-tf-calc]').addEventListener('click', () => calcularEn(box, d, ctx));
+  /* copia lo marcado en "Mostrar en el diagrama" (y la unidad de ΔP) a todas las tuberías del diagrama */
+  box.querySelector('[data-tf-todas]').addEventListener('click', () => {
+    (ctx && ctx.tubos ? ctx.tubos() : []).forEach(o => { if (o === b) return; const od = o.tub = datosDe(o); od.ver = { ...d.ver }; if (d.uP) od.uP = d.uP; });
+    guardar(); redib();
+  });
 }
 
 /* ---------- 5. API ---------- */

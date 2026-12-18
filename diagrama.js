@@ -57,7 +57,7 @@ const PAL = {
     pr('Turbina', 'M-10-4L10-9V9L-10 4ZM-14 0H-10M10 0H14', 'Turbina de gas o vapor'),
     pr('Orificio', 'M-14-6H14M-14 6H14M0-6V-2M0 2V6M-6-6V-11M6-6V-11', 'Medidor de caudal de orificio'),
     entr('Entrada con bordes cuadrados', 'Entrada con bordes cuadrados', '-10-4H14M-10 4H14'),
-    entr('Entrada proyectada', 'Entrada proyectada hacia el interior del tanque (K = 1,0)', '-16-4H14M-16 4H14'),
+    entr('Entrada proyectada', 'Entrada proyectada hacia el interior del tanque (K = 0,78)', '-16-4H14M-16 4H14'),
     entr('Entrada achaflanada', 'Entrada achaflanada', '-10-9L-4-4H14M-10 9L-4 4H14'),
     ...['0', '0.02', '0.04', '0.06', '0.10'].map(r => entr('Entrada redond. r/D₂ = ' + r, 'Entrada redondeada (r/D2 = ' + r + ')', '-10-9Q-6-4 0-4H14M-10 9Q-6 4 0 4H14'))],
   bomb: [
@@ -166,106 +166,24 @@ function enlazaTanque(b) {
 }
 function hojaConexionTq(ref) {
   const [i, kk] = ref.split(':'), s = D.corr[+i], b = s && bl(kk === 'a' ? s.a : s.de); if (!b) return;
-  if (kk === 'a') return hoja(`<h2>Conexión con ${esc(b.n)}</h2><div class="info">La corriente «${esc(s.n)}» descarga dentro del tanque: la pérdida de salida es K = 1,0 y no depende de la forma de la conexión.</div><button class="btn" data-d="cerrar">Cerrar</button>`);
-  hoja(`<h2>Entrada desde ${esc(b.n)}</h2><label class="campo">Tipo de entrada<select data-tqs="1"><option value="">— elegir —</option>${ENTR_TQ.map(o => `<option value="${esc(o)}"${o === s.tqe ? ' selected' : ''}>${esc(nomEntr(o))}</option>`).join('')}</select></label><div class="info" id="tqk">${s.tqe ? `${esc(nomEntr(s.tqe))} · K = <b>${kEntr(s.tqe)}</b>` : 'Elige el tipo de entrada para ver su K.'}</div><button class="btn" data-d="cerrar">Cerrar</button>`);
-  $('#hoja').onchange = e => { if (e.target.dataset.tqs == null) return; s.tqe = e.target.value || undefined; R = null; guardar(); $('#tqk').innerHTML = s.tqe ? `${esc(nomEntr(s.tqe))} · K = <b>${kEntr(s.tqe)}</b>` : 'Elige el tipo de entrada para ver su K.'; lienzo(); };
-}
-/* arrastres propios del tanque: puntito de conexión (se mueve por la pared) y botoncito del nivel del agua (aparece con doble clic) */
-let tqArr = null;
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest) return;
-  const hs = e.target.closest('[data-tqh]');
-  if (hs) { const b = bl(+hs.closest('[data-b]').dataset.b); if (!b) return; e.preventDefault(); e.stopPropagation(); snap(); tqArr = { tipo: 'esc', b }; return; }
-  const hn = e.target.closest('[data-nvh]');
-  if (hn) { const b = bl(+hn.closest('[data-b]').dataset.b); if (!b) return; e.preventDefault(); e.stopPropagation(); tqArr = { tipo: 'niv', b }; return; }
-  const dc = e.target.closest('#diag [data-tqc]');
-  if (dc && !modo) { e.preventDefault(); e.stopPropagation(); tqArr = { tipo: 'dot', ref: dc.dataset.tqc, x: e.clientX, y: e.clientY, movio: false }; return; }
-  if (tqNivAct && e.target.closest('#diag')) { tqNivAct = 0; setTimeout(lienzo, 0); }
-}, true);
-addEventListener('pointermove', e => {
-  if (!tqArr) return;
-  if (tqArr.tipo === 'niv') { const b = tqArr.b, p = enLienzo(e), by = P(b.x, b.y)[1]; tqDatos(b).niv = Math.max(.05, Math.min(.95, (by + tqH(b) - p.y) / (2 * tqH(b)))); return lienzo(); }
-  if (tqArr.tipo === 'esc') { const b = tqArr.b, p = enLienzo(e), [bx, by] = P(b.x, b.y); tqDatos(b).esc = +Math.max(.5, Math.min(3, ((p.x - bx) / TQ_W + (p.y - by) / TQ_H) / 2)).toFixed(2); return lienzo(); }
-  if (!tqArr.movio && Math.hypot(e.clientX - tqArr.x, e.clientY - tqArr.y) < 5) return;
-  const [i, kk] = tqArr.ref.split(':'), s = D.corr[+i], b = s && bl(kk === 'a' ? s.a : s.de); if (!b) return;
-  if (!tqArr.movio) { tqArr.movio = true; snap(); tqArr.L = tqPuerto(b, (s.tqp && s.tqp[kk]) || [0, 0]).L; }
-  const p = enLienzo(e); puntoTq(s, kk, b, [p.x, p.y]);
-  /* si el punto pasa a otro lado del tanque, la flecha de la corriente lo acompaña */
-  const L = tqPuerto(b, s.tqp[kk]).L; if (L !== tqArr.L) { tqArr.L = L; if (!(s.de && s.a)) colocarTq(s, b, kk); }
-  lienzo();
-});
-const finTq = () => { if (!tqArr) return; const a = tqArr; tqArr = null; if (a.tipo === 'niv' || a.tipo === 'esc' || a.movio) { guardar(); return lienzo(); } hojaConexionTq(a.ref); };
-addEventListener('pointerup', finTq); addEventListener('pointercancel', () => { tqArr = null; });
-const esCodoE = n => /^Codo/.test(n);
-/* nombre con numeración propia: Tubería 1, Tubería 2…; Codo 1 de 90°, Codo 2 de 90°, Codo 1 de 45°…; otros equipos: nombre (1), (2)… */
-const fmtNombre = (nom, k) => esTubo(nom) ? `Tubería ${k}` : /^Codo de /.test(nom) ? nom.replace(/^Codo de /, `Codo ${k} de `) : `${nom} (${k})`;
-function migraNombres() {
-  if (!D || !D.bloques) return;
-  const viejo = b => b.eq && EQ[b.eq] && new RegExp('^' + EQ[b.eq].n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\d+$').test(b.n || '');
-  D.bloques.filter(viejo).sort((p, q) => p.id - q.id).forEach(b => { b.n = nombreNuevo(b.eq); });
-}
-function nombreNuevo(nom) {
-  const re = new RegExp('^' + fmtNombre(nom, '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('@@', '(\\d+)') + '$');
-  let m = 0; D.bloques.forEach(z => { const r = re.exec(z.n || ''); if (r && +r[1] > m) m = +r[1]; });
-  return fmtNombre(nom, m + 1);
-}
-const esAcc = n => (['valv', 'codo'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n)) && !esCodoE(n);
-const tuboB = b => !!(b.eq && esTubo(b.eq));
-/* medio ancho y medio alto del bloque en pantalla: el tubo es largo y delgado */
-const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : tanqueB(b) ? [tqW(b), tqH(b)] : [28, 28];
-const inv = (X, Y) => ancho() ? [Y, X / 1.5] : [X, Y];
-const rad = t => (t.ang || 0) * Math.PI / 180;
-const dirT = t => [Math.cos(rad(t)), Math.sin(rad(t))];
-/* del eje del tubo (u a lo largo, v a lo ancho) a la pantalla y al revés */
-const pAbs = (t, u, v = 0) => { const [X, Y] = P(t.x, t.y), [c, s] = dirT(t); return [X + u * c - v * s, Y + u * s + v * c]; };
-const pLoc = (t, p) => { const [X, Y] = P(t.x, t.y), [c, s] = dirT(t), a = p.x - X, b = p.y - Y; return [a * c + b * s, -a * s + b * c]; };
-const finTubo = (t, ext) => pAbs(t, ext === 'r' ? semi(t)[0] : -semi(t)[0], 0);
-const limDx = (t, a) => { const m = semi(t)[0] - 16; return Math.max(-m, Math.min(m, a.dx || 0)); };
-/* los accesorios enganchados siguen al tubo: los deslizantes guardan su posición a lo largo (dx); los codos, la punta (ext) */
-function sincAcc() {
-  D.bloques.forEach(a => {
-    if (!a.en) return;
-    const t = bl(a.en); if (!t || !tuboB(t)) { delete a.en; delete a.dx; delete a.ext; return; }
-    let X, Y;
-    if (a.ext) { [X, Y] = finTubo(t, a.ext); if (a.en2) { const t2 = bl(a.en2); if (!t2 || !tuboB(t2) || Math.hypot(finTubo(t2, a.ext2)[0] - X, finTubo(t2, a.ext2)[1] - Y) > 14) { delete a.en2; delete a.ext2; } } } else { a.dx = limDx(t, a); [X, Y] = pAbs(t, a.dx, 0); }
-    [a.x, a.y] = inv(X, Y).map(Math.round);
-  });
-}
-const tuboBajo = p => D.bloques.find(t => tuboB(t) && !t.en && (([u, v]) => Math.abs(u) <= semi(t)[0] && Math.abs(v) <= 40)(pLoc(t, p)));
-/* punta de tubo libre más cercana al punto (para colocar o mover codos) */
-const puntaCerca = (p, excl) => {
-  for (const t of D.bloques) {
-    if (!tuboB(t) || t.en) continue;
-    for (const ext of ['l', 'r']) { const e = finTubo(t, ext); if (Math.hypot(p.x - e[0], p.y - e[1]) < 50 && !ocupada(t, ext, excl)) return { t, ext }; }
+  const K = (t, k) => `${esc(t)} · K = <b>${k}</b>`;
+  /* una descarga entra al tanque (K = 1); las entradas salen del tanque: la flecha debe ser coherente con el tipo elegido */
+  const ERR_D = 'Error: «Descarga» no es válida aquí. La flecha de esta corriente sale del tanque; para una descarga debe ir en sentido contrario (entrando al tanque).';
+  const ERR_E = 'Error: este tipo de entrada no es válido aquí. La flecha de esta corriente entra al tanque (descarga); para una entrada debe ir en sentido contrario (saliendo del tanque).';
+  const err = m => { const z = $('#tqerr'); z.textContent = m; z.style.display = m ? '' : 'none'; if (m) aviso(m); };
+  const caja = '<div class="mal" id="tqerr" style="display:none;margin:8px 0"></div>';
+  if (kk === 'a') {
+    hoja(`<h2>Conexión con ${esc(b.n)}</h2><label class="campo">Tipo de conexión<select data-tqs="1"><option value="__desc" selected>Descarga</option>${ENTR_TQ.map(o => `<option value="${esc(o)}">${esc(nomEntr(o))}</option>`).join('')}</select></label>${caja}<div class="info">La corriente «${esc(s.n)}» descarga dentro del tanque: Descarga · K = <b>1</b>. La pérdida de salida no depende de la forma de la conexión.</div><button class="btn" data-d="cerrar">Cerrar</button>`);
+    $('#hoja').onchange = e => { if (e.target.dataset.tqs == null) return; if (e.target.value !== '__desc') { e.target.value = '__desc'; err(ERR_E); } else err(''); };
+    return;
   }
-  return null;
-};
-const salida = (t, ext) => { const [c, s] = dirT(t); return ext === 'r' ? [c, s] : [-c, -s]; };
-const ocupada = (t, ext, excl) => D.bloques.some(a => a.id !== excl && ((a.en === t.id && a.ext === ext) || (a.en2 === t.id && a.ext2 === ext)));
-/* tubos unidos entre sí por codos: se mueven juntos */
-const grupoUnido = t => {
-  const set = new Set([t]); let ch = true;
-  while (ch) { ch = false; D.bloques.forEach(a => { if (a.en2) { const A = bl(a.en), B = bl(a.en2); if (A && B && set.has(A) !== set.has(B)) { set.add(A); set.add(B); ch = true; } } }); }
-  return set;
-};
-/* tuberías unidas por codos = un solo tramo: sus corrientes solo se conectan en los extremos.
-   La tubería de id menor representa al tramo en los balances */
-const repTramo = id => {
-  const b = bl(id); if (!b || !tuboB(b) || b.en) return id;
-  let m = id; grupoUnido(b).forEach(g => { if (g.id < m) m = g.id; }); return m;
-};
-const intermedia = b => tuboB(b) && !b.en && repTramo(b.id) !== b.id;
-/* resuelve con cada tramo como un solo bloque: las corrientes pasan a apuntar a su tubería representante */
-function conTramos(f) {
-  if (!D.bloques.some(intermedia)) return f();
-  const corr = D.corr, bloques = D.bloques, ener = D.ener, rep = new Map(bloques.map(b => [b.id, repTramo(b.id)]));
-  const r = id => rep.get(id) ?? id;
-  try {
-    D.corr = corr.map(c => ({ ...c, a: r(c.a), de: r(c.de) }));
-    D.ener = ener.map(e => ({ ...e, b: r(e.b) }));
-    D.bloques = bloques.filter(b => r(b.id) === b.id);
-    return f();
-  } finally { D.corr = corr; D.bloques = bloques; D.ener = ener; }
+  hoja(`<h2>Entrada desde ${esc(b.n)}</h2><label class="campo">Tipo de entrada<select data-tqs="1"><option value="">— elegir —</option>${ENTR_TQ.map(o => `<option value="${esc(o)}"${o === s.tqe ? ' selected' : ''}>${esc(nomEntr(o))}</option>`).join('')}<option value="__desc">Descarga</option></select></label>${caja}<div class="info" id="tqk">${s.tqe ? K(nomEntr(s.tqe), kEntr(s.tqe)) : 'Elige el tipo de entrada para ver su K.'}</div><button class="btn" data-d="cerrar">Cerrar</button>`);
+  $('#hoja').onchange = e => {
+    if (e.target.dataset.tqs == null) return;
+    if (e.target.value === '__desc') { e.target.value = s.tqe || ''; return err(ERR_D); }
+    err(''); s.tqe = e.target.value || undefined; R = null; guardar();
+    $('#tqk').innerHTML = s.tqe ? K(nomEntr(s.tqe), kEntr(s.tqe)) : 'Elige el tipo de entrada para ver su K.'; lienzo();
+  };
 }
 /* accesorios enganchados a una tubería. Un codo entre dos tubos se cuenta una sola vez:
    lo lleva la tubería más delgada (si tienen el mismo diámetro, la primera que se unió al codo) */
@@ -296,7 +214,7 @@ function flujoTramo(t, simula = true) {
   return i < 0 || !R[i] || !isFinite(R[i].F) ? null : R[i].F / 1000;
 }
 const ctxTubo = t => ({
-  accs: () => accDe(t), caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
+  accs: () => accDe(t), tubos: () => D.bloques.filter(tuboB), caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
   unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), unidadesP: () => unidades('p'), convP: (v, u, i) => conv(v, 'p', u, i), redibujar: () => lienzo()
 });
 /* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
@@ -1466,19 +1384,24 @@ function crearOk() {
   $('#hoja').oninput = null; $('#hoja').onkeydown = null; cerrar(); pestana('comp', 'comp');
 }
 let manejo = null;
-/* primera vez: se elige dónde guardar; después se escribe en ese mismo archivo, sin preguntar */
+/* el "puntero" al archivo se recuerda por nombre de simulación (IndexedDB), para seguir guardando en el mismo archivo aunque se recargue la página */
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open('termo_archivos', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const idbGet = async k => { try { const d = await idb(); return await new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch (e) { return null; } };
+const idbSet = async (k, v) => { try { const d = await idb(); await new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = t.onerror = () => ok(); }); } catch (e) {} };
+const permiso = async h => { try { const o = { mode: 'readwrite' }; return (await h.queryPermission(o)) === 'granted' || (await h.requestPermission(o)) === 'granted'; } catch (e) { return false; } };
+/* primera vez: se elige dónde guardar; después se escribe en ese mismo archivo (como Word o Excel), sin preguntar */
 async function guardarArchivo() {
   if (!D.nombre) return;
   const texto = JSON.stringify({ app: 'TermoBalance', version: 1, datos: D }), nombre = (D.nombre.replace(/[\\\/:*?"<>|]+/g, '').trim() || 'simulacion') + '.termo.json';
   try {
-    if (!manejo && window.showSaveFilePicker) manejo = await showSaveFilePicker({ suggestedName: nombre, types: [{ description: 'Simulación TermoBalance', accept: { 'application/json': ['.json'] } }] });
+    if (!manejo && window.showSaveFilePicker) { const h = await idbGet(D.nombre); if (h && await permiso(h)) manejo = h; }
+    if (!manejo && window.showSaveFilePicker) { manejo = await showSaveFilePicker({ suggestedName: nombre, types: [{ description: 'Simulación TermoBalance', accept: { 'application/json': ['.json'] } }] }); idbSet(D.nombre, manejo); }
     if (manejo) { const w = await manejo.createWritable(); await w.write(texto); await w.close(); return fin(); }
   } catch (e) { if (e && e.name === 'AbortError') return; manejo = null; }
   const blob = new Blob([texto], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = (D.nombre.replace(/[\\\/:*?"<>|]+/g, '').trim() || 'simulacion') + '.termo.json';
+  a.download = nombre;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  try { const m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); m[D.nombre] = D; localStorage.setItem('ent_mis', JSON.stringify(m)); } catch (e) {}
   fin();
   function fin() { try { const m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); m[D.nombre] = D; localStorage.setItem('ent_mis', JSON.stringify(m)); } catch (e) {} ultimo = JSON.stringify(D); aviso('Guardado'); }
 }
@@ -1494,9 +1417,8 @@ function abrirGuardada(k) {
   guardar(); cerrar(); pestana(d.comps.length && d.modelo ? 'sim' : 'menu');
 }
 function abrirArchivo() {
-  const sel = document.createElement('input'); sel.type = 'file'; sel.accept = '.json,.termo,application/json';
-  sel.onchange = async () => {
-    const f = sel.files[0]; if (!f) return;
+  /* con el selector moderno se conserva el archivo abierto: "Guardar" lo sobrescribe sin preguntar */
+  const leer = async (f, h) => {
     try {
       const j = JSON.parse(await f.text()), d = j && j.datos ? j.datos : j;
       if (!d || !Array.isArray(d.comps) || !Array.isArray(d.bloques) || !Array.isArray(d.corr)) throw new Error('formato');
@@ -1505,11 +1427,19 @@ function abrirArchivo() {
       d.nombre = (d.nombre || f.name.replace(/\.(termo\.)?json$|\.termo$/i, '')).trim() || 'Simulación sin título';
       if (!d.modelo && d.bloques.length) d.modelo = 'ideal';
       migraLab(d);
-      D = d; ultimo = JSON.stringify(D); manejo = null; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
+      D = d; ultimo = JSON.stringify(D); manejo = h || null; if (h) idbSet(D.nombre, h); hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
       guardar(); pestana(d.comps.length && d.modelo ? 'sim' : 'menu');
     } catch (e) { hoja('<h2>Abrir archivo</h2><div class="mal">El archivo no es una simulación válida de TermoBalance.</div>'); }
   };
-  sel.click();
+  const clasico = () => {
+    const sel = document.createElement('input'); sel.type = 'file'; sel.accept = '.json,.termo,application/json';
+    sel.onchange = () => { const f = sel.files[0]; if (f) leer(f, null); };
+    sel.click();
+  };
+  if (!window.showOpenFilePicker) return clasico();
+  showOpenFilePicker({ types: [{ description: 'Simulación TermoBalance', accept: { 'application/json': ['.json', '.termo'] } }] })
+    .then(async ([h]) => leer(await h.getFile(), h))
+    .catch(e => { if (!e || e.name !== 'AbortError') clasico(); });
 }
 /* ---------- pantalla y eventos ---------- */
 /* ---------- hoja de cálculo tipo Excel: fórmulas, importar de y exportar a corrientes ---------- */
