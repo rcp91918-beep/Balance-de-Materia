@@ -92,7 +92,7 @@ function sincAcc() {
     if (!a.en) return;
     const t = bl(a.en); if (!t || !tuboB(t)) { delete a.en; delete a.dx; delete a.ext; return; }
     let X, Y;
-    if (a.ext) [X, Y] = finTubo(t, a.ext); else { a.dx = limDx(t, a); [X, Y] = pAbs(t, a.dx, 0); }
+    if (a.ext) { [X, Y] = finTubo(t, a.ext); if (a.en2) { const t2 = bl(a.en2); if (!t2 || !tuboB(t2) || Math.hypot(finTubo(t2, a.ext2)[0] - X, finTubo(t2, a.ext2)[1] - Y) > 14) { delete a.en2; delete a.ext2; } } } else { a.dx = limDx(t, a); [X, Y] = pAbs(t, a.dx, 0); }
     [a.x, a.y] = inv(X, Y).map(Math.round);
   });
 }
@@ -101,10 +101,46 @@ const tuboBajo = p => D.bloques.find(t => tuboB(t) && !t.en && (([u, v]) => Math
 const puntaCerca = (p, excl) => {
   for (const t of D.bloques) {
     if (!tuboB(t) || t.en) continue;
-    for (const ext of ['l', 'r']) { const e = finTubo(t, ext); if (Math.hypot(p.x - e[0], p.y - e[1]) < 50 && !D.bloques.some(a => a.en === t.id && a.ext === ext && a.id !== excl)) return { t, ext }; }
+    for (const ext of ['l', 'r']) { const e = finTubo(t, ext); if (Math.hypot(p.x - e[0], p.y - e[1]) < 50 && !ocupada(t, ext, excl)) return { t, ext }; }
   }
   return null;
 };
+const salida = (t, ext) => { const [c, s] = dirT(t); return ext === 'r' ? [c, s] : [-c, -s]; };
+const ocupada = (t, ext, excl) => D.bloques.some(a => a.id !== excl && ((a.en === t.id && a.ext === ext) || (a.en2 === t.id && a.ext2 === ext)));
+/* tubos unidos entre sí por codos: se mueven juntos */
+const grupoUnido = t => {
+  const set = new Set([t]); let ch = true;
+  while (ch) { ch = false; D.bloques.forEach(a => { if (a.en2) { const A = bl(a.en), B = bl(a.en2); if (A && B && set.has(A) !== set.has(B)) { set.add(A); set.add(B); ch = true; } } }); }
+  return set;
+};
+/* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
+   Devuelve null (no hay dos tubos cerca), 'ok' o el texto de por qué no se puede */
+function unirCodo(o, p) {
+  const cand = [];
+  D.bloques.forEach(t => {
+    if (!tuboB(t) || t.en) return;
+    let mejor = null;
+    ['l', 'r'].forEach(ext => { if (ocupada(t, ext, o.id)) return; const e = finTubo(t, ext), d = Math.hypot(p.x - e[0], p.y - e[1]); if (d < 100 && (!mejor || d < mejor.d)) mejor = { t, ext, e, d }; });
+    if (mejor) cand.push(mejor);
+  });
+  if (cand.length < 2) return null;
+  cand.sort((a, b) => a.d - b.d);
+  const [A, B] = cand, u1 = dirT(A.t), u2 = dirT(B.t), den = u1[0] * u2[1] - u1[1] * u2[0];
+  if (Math.abs(den) < 0.12) return 'No se pueden juntar: las tuberías quedan paralelas. Para unirlas con un codo deben formar un ángulo menor que 180°.';
+  const w = [B.e[0] - A.e[0], B.e[1] - A.e[1]], sA = (w[0] * u2[1] - w[1] * u2[0]) / den, I = [A.e[0] + sA * u1[0], A.e[1] + sA * u1[1]];
+  const dA = salida(A.t, A.ext), dB = salida(B.t, B.ext);
+  const tA = (I[0] - A.e[0]) * dA[0] + (I[1] - A.e[1]) * dA[1], tB = (I[0] - B.e[0]) * dB[0] + (I[1] - B.e[1]) * dB[1];
+  if (tA > 300 || tB > 300) return 'Las tuberías están demasiado lejos para unirlas con un codo.';
+  if ((A.t.len || 160) + tA < 80 || (B.t.len || 160) + tB < 80) return 'Para juntarlas habría que acortar demasiado una tubería.';
+  [[A, tA, dA], [B, tB, dB]].forEach(([c, tt, dd]) => {
+    const t = c.t, [X, Y] = P(t.x, t.y);
+    t.len = Math.round((t.len || 160) + tt); [t.x, t.y] = inv(X + dd[0] * tt / 2, Y + dd[1] * tt / 2).map(Math.round);
+    const [uc, us] = dirT(t), shift = (dd[0] * uc + dd[1] * us) * tt / 2;
+    D.bloques.forEach(a => { if (a.en === t.id && !a.ext) a.dx = (a.dx || 0) - shift; });
+  });
+  o.en = A.t.id; o.ext = A.ext; o.en2 = B.t.id; o.ext2 = B.ext; delete o.dx; o.rot = 0;
+  return 'ok';
+}
 const rotSnap = a => { let g = ((Math.round(a / 5) * 5) % 360 + 360) % 360; const m = Math.round(g / 45) * 45; if (Math.abs(g - m) <= 6) g = m % 360; return g; };
 let nEf = 3, pCat = (() => { try { return localStorage.getItem('ent_pcat'); } catch (e) { return null; } })();
 if (!CATS.some(c => c[0] === pCat)) pCat = 'todo';
@@ -798,7 +834,11 @@ function lienzo() {
     minX = Math.min(minX, x - 100); maxX = Math.max(maxX, x + 200); minY = Math.min(minY, y - 40 - (h && b.tren ? 19 * (datos.length + 1) : 0)); maxY = Math.max(maxY, y + 50 + (h && b.tren ? 0 : 19 * datos.length));
     const nl = datos.length + 1, top = -42 - 19 * (nl - 1);
     const juntos = h && b.tren ? etiqueta(b, `<text class="nom" text-anchor="middle" x="0" y="${top}">${esc(b.n)}</text>${datos.map((t, k) => `<text text-anchor="middle" x="0" y="${top + 19 * (k + 1)}">${esc(t)}</text>`).join('')}`, -90, top - 18, 180, 19 * nl + 12) : '';
-    if (b.en && b.ext) {
+    if (b.en && b.en2 && bl(b.en) && bl(b.en2)) {
+      const dA = salida(bl(b.en), b.ext), dB = salida(bl(b.en2), b.ext2), Lb = 26;
+      const dd = `M${-dA[0] * Lb} ${-dA[1] * Lb}L0 0L${-dB[0] * Lb} ${-dB[1] * Lb}`;
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><circle r="24" fill="transparent"/><path class="cod${origen === b.id ? ' sel' : ''}" d="${dd}"/><path class="codi" d="${dd}"/>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>`, -80, 30, 160, 22)}</g>`;
+    } else if (b.en && b.ext) {
       const rot = b.rot || 0;
       tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${rot})"><g transform="scale(.8)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g><line class="ic" x1="0" y1="-23" x2="0" y2="-31"/><circle class="tasa rot" data-hr="1" cx="0" cy="-36" r="6"/></g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="52">${esc(b.n)}</text>`, -80, 36, 160, 22)}</g>`;
     } else if (b.en) {
@@ -935,7 +975,7 @@ function hojaEfecto(b, nota = '', bien = false) {
 }
 function hojaBloque(b, nota = '', bien = false) {
   if (b.tren) return hojaEfecto(b, nota, bien);
-  if (b.en) { const t = bl(b.en); hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="ok">${b.ext ? 'Codo en la punta de' : 'Enganchado a'} la tubería «${esc(t ? t.n : '')}». ${b.ext ? 'Arrástralo a la otra punta, o gíralo con el círculo de arriba o con los botones.' : 'Arrástralo a la izquierda o a la derecha sobre el tubo; si lo sacas del tubo, se suelta.'}</div>${b.ext ? '<div class="fila"><button class="btn" data-d="rotAcc" data-o="-45">↺ 45°</button><button class="btn" data-d="rotAcc" data-o="45">↻ 45°</button><button class="btn" data-d="rotAcc" data-o="90">↻ 90°</button><button class="btn" data-d="rotAcc" data-o="180">Voltear</button></div>' : ''}<button class="btn" data-d="soltarAcc">Soltar del tubo</button> <button class="btn" data-d="cerrar">Cerrar</button>`); $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); } }; $('#hoja').dataset.b = b.id; return; }
+  if (b.en) { const t = bl(b.en); hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="ok">${b.en2 ? `Codo que une las tuberías «${esc(t ? t.n : '')}» y «${esc(bl(b.en2) ? bl(b.en2).n : '')}». Si lo arrastras, se suelta; las dos tuberías se mueven juntas.` : (b.ext ? 'Codo en la punta de' : 'Enganchado a') + ' la tubería «' + esc(t ? t.n : '') + '». ' + (b.ext ? 'Arrástralo a la otra punta, o gíralo con el círculo de arriba o con los botones.' : 'Arrástralo a la izquierda o a la derecha sobre el tubo; si lo sacas del tubo, se suelta.')}</div>${b.ext && !b.en2 ? '<div class="fila"><button class="btn" data-d="rotAcc" data-o="-45">↺ 45°</button><button class="btn" data-d="rotAcc" data-o="45">↻ 45°</button><button class="btn" data-d="rotAcc" data-o="90">↻ 90°</button><button class="btn" data-d="rotAcc" data-o="180">Voltear</button></div>' : ''}<button class="btn" data-d="soltarAcc">Soltar del tubo</button> <button class="btn" data-d="cerrar">Cerrar</button>`); $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); } }; $('#hoja').dataset.b = b.id; return; }
   const columna = (k, titulo) => {
     const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
     const libres = D.corr.filter(c => !c[mio] && c[otro] !== b.id);
@@ -1427,6 +1467,7 @@ addEventListener('pointermove', e => {
     return $('#lz').insertAdjacentHTML('beforeend', `<path class="m" stroke-dasharray="5 4" style="pointer-events:none" d="M${x1} ${y1}L${x2} ${y2}"/>`);
   }
   if (!arr || !arr.o || modo || !arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
+  if (arr.b && arr.o.en2) { delete arr.o.en; delete arr.o.ext; delete arr.o.en2; delete arr.o.ext2; const [qx, qy] = punto(e); arr.dx = arr.o.x - qx; arr.dy = arr.o.y - qy; }
   if (arr.b && arr.o.en) {
     const t = bl(arr.o.en), p = enLienzo(e);
     if (arr.o.ext) {
@@ -1443,6 +1484,7 @@ addEventListener('pointermove', e => {
     /* las etiquetas de sus corrientes externas acompañan al bloque */
     D.corr.forEach(s => { if ((s.a === arr.o.id && !s.de) || (s.de === arr.o.id && !s.a)) { s.px += x - arr.o.x; s.py += y - arr.o.y; } });
     D.ener.forEach(s => { if (s.b === arr.o.id) { s.px += x - arr.o.x; s.py += y - arr.o.y; } });
+    if (tuboB(arr.o)) { const ddx = x - arr.o.x, ddy = y - arr.o.y; grupoUnido(arr.o).forEach(g => { if (g !== arr.o) { g.x += ddx; g.y += ddy; } }); }
     arr.o.x = x; arr.o.y = y;
   } else { arr.o.px = x; arr.o.py = y; }
   lienzo();
@@ -1465,7 +1507,7 @@ addEventListener('pointerup', e => {
     else if (a.tipo.startsWith('eq:')) { const nom = a.tipo.slice(3); if (EQ[nom]) {
         const nb = { id: D.id++, n: `${nom} ${D.id - 1}`, t: tipoEq(nom), eq: nom, x, y };
         if (esTubo(nom)) nb.len = 160;
-        if (movio && esCodoE(nom)) { const c = puntaCerca(enLienzo(e)); if (c) { nb.en = c.t.id; nb.ext = c.ext; nb.rot = ((c.t.ang || 0) + (c.ext === 'l' ? 180 : 0)) % 360; } }
+        if (movio && esCodoE(nom)) { const p = enLienzo(e), j = unirCodo(nb, p); if (j === null) { const c = puntaCerca(p); if (c) { nb.en = c.t.id; nb.ext = c.ext; nb.rot = ((c.t.ang || 0) + (c.ext === 'l' ? 180 : 0)) % 360; } } else if (j !== 'ok') avisoPal(j); }
         else if (movio && esAcc(nom)) { const p = enLienzo(e), tb = tuboBajo(p); if (tb) { nb.en = tb.id; nb.dx = Math.round(pLoc(tb, p)[0]); } }
         D.bloques.push(nb);
       } }
@@ -1473,7 +1515,7 @@ addEventListener('pointerup', e => {
     return cambio();
   }
   if (a.resize || a.rotar) { if (a.movio) { guardar(); document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = false); } return lienzo(); }
-  if (a.b && a.movio && !a.o.en && !a.o.tren && (esAcc(a.o.eq) || esCodoE(a.o.eq)) && modo !== 'unir') { const p = enLienzo(e); if (esCodoE(a.o.eq)) { const c = puntaCerca(p, a.o.id); if (c) { a.o.en = c.t.id; a.o.ext = c.ext; a.o.rot = ((c.t.ang || 0) + (c.ext === 'l' ? 180 : 0)) % 360; return cambio(); } } else { const tb = tuboBajo(p); if (tb) { a.o.en = tb.id; a.o.dx = Math.round(pLoc(tb, p)[0]); return cambio(); } } }
+  if (a.b && a.movio && !a.o.en && !a.o.tren && (esAcc(a.o.eq) || esCodoE(a.o.eq)) && modo !== 'unir') { const p = enLienzo(e); if (esCodoE(a.o.eq)) { const j = unirCodo(a.o, p); if (j === 'ok') return cambio(); if (j) avisoPal(j); const c = j === null ? puntaCerca(p, a.o.id) : null; if (c) { a.o.en = c.t.id; a.o.ext = c.ext; a.o.rot = ((c.t.ang || 0) + (c.ext === 'l' ? 180 : 0)) % 360; return cambio(); } } else { const tb = tuboBajo(p); if (tb) { a.o.en = tb.id; a.o.dx = Math.round(pLoc(tb, p)[0]); return cambio(); } } }
   if (a.etq && a.movio) { guardar(); document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = false); return; }
   if (modo === 'unir' && a.o.tren) return lienzo();
   if (modo === 'unir') {
@@ -1508,7 +1550,7 @@ const clic = e => {
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
-  if (d === 'soltarAcc' && b) { delete b.en; delete b.dx; delete b.ext; cerrar(); lienzo(); }
+  if (d === 'soltarAcc' && b) { delete b.en; delete b.dx; delete b.ext; delete b.en2; delete b.ext2; cerrar(); lienzo(); }
   if (d === 'rotAcc' && b) { snap(); b.rot = (((b.rot || 0) + +v) % 360 + 360) % 360; guardar(); lienzo(); }
   if (d === 'angTubo' && b) { snap(); b.ang = v === '+45' ? ((b.ang || 0) + 45) % 360 : +v; guardar(); lienzo(); }
   if (d === 'tecla') return tecla(v);
