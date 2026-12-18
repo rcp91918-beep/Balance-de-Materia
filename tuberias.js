@@ -1,0 +1,367 @@
+/* ============================================================
+   tuberias.js · Módulo Tuberías para TermoBalance 4.1
+   - Autocontenido: datos + motor + UI + hooks.
+   - Detecta los botones "pronto" de la categoría Tuberías y los
+     activa automáticamente al hacer clic (abre un modal).
+   - No requiere tocar app.js, datos.js, diagrama.js ni style.css.
+   Uso: <script src="tuberias.js?v=4.1"></script>
+   API: Tuberias.abrir()  ·  Tuberias.abrir('Cobre tipo K')
+        Tuberias.motor.calcular({...})
+   ============================================================ */
+(function () {
+'use strict';
+
+/* ---------- 1. DATOS ---------- */
+const T = {};
+
+T['Acero comercial Cédula 40'] = {
+  eps: 4.6e-5, idIdx: 8,
+  etq: ['1/8" (DN 6)','1/4" (DN 8)','3/8" (DN 10)','1/2" (DN 15)','3/4" (DN 20)','1" (DN 25)','1 1/4" (DN 32)','1 1/2" (DN 40)','2" (DN 50)','2 1/2" (DN 65)','3" (DN 80)','3 1/2" (DN 90)','4" (DN 100)','5" (DN 125)','6" (DN 150)','8" (DN 200)','10" (DN 250)','12" (DN 300)','14" (DN 350)','16" (DN 400)','18" (DN 450)','20" (DN 500)','24" (DN 600)'],
+  filas: [
+    [0.125,6,0.41,10.3,0.07,1.73,0.269,0.022,6.8,0.00039,3.66e-05,147.25],
+    [0.25,8,0.54,13.7,0.09,2.24,0.364,0.03,9.2,0.00072,6.717e-05,200],
+    [0.375,10,0.68,17.1,0.09,2.31,0.493,0.04,12.5,0.00133,0.0001236,272.54],
+    [0.5,15,0.84,21.3,0.11,2.77,0.622,0.05,15.8,0.00211,0.000196,345.07],
+    [0.75,20,1.05,26.7,0.11,2.87,0.824,0.06,20.9,0.0037,0.0003437,457.17],
+    [1,25,1.32,33.4,0.13,3.38,1.049,0.08,26.6,0.006,0.0005574,579.13],
+    [1.25,32,1.66,42.2,0.14,3.56,1.38,0.11,35.1,0.01039,0.0009653,764.86],
+    [1.5,40,1.9,48.3,0.15,3.68,1.61,0.13,40.9,0.01414,0.001314,891.23],
+    [2,50,2.38,60.3,0.15,3.91,2.067,0.17,52.5,0.02333,0.002168,1143.99],
+    [2.5,65,2.88,73,0.2,5.16,2.469,0.2,62.7,0.03326,0.00309,1368.19],
+    [3,80,3.5,88.9,0.22,5.49,3.068,0.25,77.9,0.05132,0.004768,1700.07],
+    [3.5,90,4,102,0.23,5.74,3.548,0.29,90.1,0.06868,0.006381,1966.01],
+    [4,100,4.5,114,0.24,6.02,4.026,0.33,102,0.0884,0.008213,2228.7],
+    [5,125,5.56,141,0.26,6.55,5.047,0.42,128,0.1391,0.01291,2794.64],
+    [6,150,6.63,168,0.28,7.11,6.065,0.5,154,0.2006,0.01864,3357.25],
+    [8,200,8.63,219,0.32,8.18,7.981,0.66,203,0.3472,0.03226,4423.19],
+    [10,250,10.8,273,0.37,9.27,10.02,0.83,255,0.5479,0.0509,5555.07],
+    [12,300,12.8,324,0.41,10.3,11.94,0.99,303,0.7771,0.07219,6610.14],
+    [14,350,14,356,0.44,11.1,13.13,1.09,333,0.9396,0.08729,7266.23],
+    [16,400,16,406,0.51,12.7,15,1.25,381,1.227,0.114,8307.97],
+    [18,450,18,457,0.56,14.3,16.88,1.4,429,1.553,0.1443,9349.71],
+    [20,500,20,508,0.59,15.1,18.81,1.56,478,1.931,0.1794,10422.32],
+    [24,600,24,610,0.69,17.5,22.63,1.88,575,2.792,0.2594,12536.67]
+  ]
+};
+
+T['Acero comercial Cédula 80'] = {
+  eps: 4.6e-5, idIdx: 8,
+  etq: T['Acero comercial Cédula 40'].etq,
+  filas: [
+    [0.125,6,0.41,10.3,0.1,2.41,0.215,0.0179,5.5,0.00025,2.35e-05,119.45],
+    [0.25,8,0.54,13.7,0.12,3.02,0.302,0.025,7.7,0.0005,4.617e-05,167.7],
+    [0.375,10,0.68,17.1,0.13,3.2,0.423,0.0353,10.7,0.00098,9.067e-05,233.97],
+    [0.5,15,0.84,21.3,0.15,3.73,0.546,0.0455,13.9,0.00162,0.000151,302.75],
+    [0.75,20,1.05,26.7,0.15,3.91,0.742,0.0618,18.8,0.003,0.0002787,410.35],
+    [1,25,1.32,33.4,0.18,4.55,0.957,0.0798,24.3,0.00499,0.0004636,530.13],
+    [1.25,32,1.66,42.2,0.19,4.85,1.278,0.1065,32.5,0.00891,0.0008278,708.26],
+    [1.5,40,1.9,48.3,0.2,5.08,1.5,0.125,38.1,0.01227,0.00114,830.8],
+    [2,50,2.38,60.3,0.22,5.54,1.939,0.1616,49.3,0.02051,0.001905,1074.54],
+    [2.5,65,2.88,73,0.28,7.01,2.323,0.1936,59,0.02944,0.002735,1286.64],
+    [3,80,3.5,88.9,0.3,7.62,2.9,0.2417,73.7,0.0459,0.004264,1606.75],
+    [3.5,90,4,102,0.32,8.08,3.364,0.2803,85.4,0.06174,0.005736,1862.59],
+    [4,100,4.5,114,0.34,8.56,3.826,0.3188,97.2,0.07986,0.007419,2119.19],
+    [5,125,5.56,141,0.38,9.53,4.813,0.4011,122,0.1263,0.01173,2663.09],
+    [6,150,6.63,168,0.43,11,5.761,0.4801,146,0.181,0.01682,3187.29],
+    [8,200,8.63,219,0.5,12.7,7.625,0.6354,194,0.3174,0.02949,4226.7],
+    [10,250,10.8,273,0.59,15.1,9.564,0.7972,243,0.4986,0.04632,5297.97],
+    [12,300,12.8,324,0.69,17.5,11.38,0.948,289,0.7056,0.06555,6301.3],
+    [14,350,14,356,0.75,19.1,12.5,1.042,318,0.8521,0.07916,6929.86],
+    [16,400,16,406,0.84,21.4,14.31,1.193,364,1.117,0.1038,7933.19],
+    [18,450,18,457,0.94,23.8,16.13,1.344,410,1.418,0.1317,8936.52],
+    [20,500,20,508,1.03,26.2,17.94,1.495,456,1.755,0.163,9939.86],
+    [24,600,24,610,1.22,30.9,21.56,1.797,548,2.535,0.2344,11946.52]
+  ]
+};
+
+T['Cobre tipo K'] = {
+  eps: 1.5e-6, idIdx: 7,
+  etq: ['1/8" (OD 6.35 mm)','1/4" (OD 9.53 mm)','3/8" (OD 12.7 mm)','1/2" (OD 15.88 mm)','0.625" (OD 19.05 mm)','3/4" (OD 22.23 mm)','1" (OD 28.58 mm)','1 1/4" (OD 34.93 mm)','1 1/2" (OD 41.28 mm)','2" (OD 53.98 mm)','2 1/2" (OD 66.68 mm)','3" (OD 79.38 mm)','3 1/2" (OD 92.08 mm)','4" (OD 104.8 mm)','5" (OD 130.2 mm)','6" (OD 155.6 mm)','8" (OD 206.4 mm)','10" (OD 257.2 mm)','12" (OD 308 mm)'],
+  filas: [
+    [0.125,0.25,6.35,0.035,0.889,0.18,0.015,4.572,0.0001767,1.642e-05],
+    [0.25,0.375,9.53,0.049,1.245,0.277,0.023,7.036,0.0004185,3.888e-05],
+    [0.375,0.5,12.7,0.049,1.245,0.402,0.0335,10.21,0.0008814,8.189e-05],
+    [0.5,0.625,15.88,0.049,1.245,0.527,0.0439,13.39,0.001515,0.0001407],
+    [0.625,0.75,19.05,0.049,1.245,0.652,0.0543,16.56,0.002319,0.0002154],
+    [0.75,0.875,22.23,0.065,1.651,0.745,0.0621,18.92,0.003027,0.0002812],
+    [1,1.125,28.58,0.065,1.651,0.995,0.0829,25.27,0.0054,0.0005017],
+    [1.25,1.375,34.93,0.065,1.651,1.245,0.1037,31.62,0.008454,0.0007854],
+    [1.5,1.625,41.28,0.072,1.829,1.481,0.1234,37.62,0.01196,0.001111],
+    [2,2.125,53.98,0.083,2.108,1.959,0.1632,49.76,0.02093,0.001945],
+    [2.5,2.625,66.68,0.095,2.413,2.435,0.2029,61.85,0.03234,0.003004],
+    [3,3.125,79.38,0.109,2.769,2.907,0.2423,73.84,0.04609,0.004282],
+    [3.5,3.625,92.08,0.12,3.048,3.385,0.2821,85.98,0.06249,0.005806],
+    [4,4.125,104.8,0.134,3.404,3.857,0.3214,97.97,0.08114,0.007538],
+    [5,5.125,130.2,0.16,4.064,4.805,0.4004,122,0.1259,0.0117],
+    [6,6.125,155.6,0.192,4.877,5.741,0.4784,145.8,0.1798,0.0167],
+    [8,8.125,206.4,0.271,6.883,7.583,0.6319,192.6,0.3136,0.02914],
+    [10,10.125,257.2,0.338,8.585,9.449,0.7874,240,0.487,0.04524],
+    [12,12.125,308,0.405,10.287,11.315,0.9429,287.4,0.6983,0.06487]
+  ]
+};
+
+T['Hierro dúctil'] = {
+  eps: 2.4e-4, idIdx: 7,
+  etq: ['3" (OD 100.6 mm)','4" (OD 121.9 mm)','6" (OD 175.3 mm)','8" (OD 229.9 mm)','10" (OD 281.9 mm)','12" (OD 355.3 mm)','14" (OD 388.6 mm)','16" (OD 442 mm)','18" (OD 495.3 mm)','20" (OD 548.6 mm)','24" (OD 655.3 mm)','30" (OD 812.8 mm)','36" (OD 972.8 mm)','42" (OD 1130.3 mm)','48" (OD 1290.3 mm)'],
+  filas: [
+    [3,3.96,100.6,0.32,8.13,3.32,0.277,84.3,0.0601,0.005585],
+    [4,4.8,121.9,0.315,8,4.17,0.348,105.9,0.0948,0.008816],
+    [6,6.9,175.3,0.315,8,6.27,0.523,159.3,0.2144,0.01993],
+    [8,9.05,229.9,0.315,8,8.42,0.702,213.9,0.3867,0.03594],
+    [10,11.1,281.9,0.325,8.255,10.45,0.871,265.4,0.5956,0.05535],
+    [12,13.2,355.3,0.345,8.763,12.51,1.043,317.8,0.8536,0.07933],
+    [14,15.3,388.6,0.375,9.525,14.55,1.213,369.6,1.155,0.1073],
+    [16,17.4,442,0.395,10.033,16.61,1.384,421.9,1.505,0.1398],
+    [18,19.5,495.3,0.405,10.287,18.69,1.558,474.7,1.905,0.1771],
+    [20,21.6,548.6,0.425,10.795,20.75,1.729,527.1,2.348,0.2182],
+    [24,25.8,655.3,0.425,10.795,24.95,2.079,633.7,3.395,0.3155],
+    [30,32,812.8,0.465,11.811,31.07,2.589,789.2,5.265,0.4893],
+    [36,38.3,972.8,0.505,12.827,37.29,3.108,947.2,7.584,0.7049],
+    [42,44.5,1130.3,0.535,13.589,43.43,3.619,1103.1,10.287,0.956],
+    [48,50.8,1290.3,0.585,14.859,49.63,4.136,1260.6,13.434,1.2485]
+  ]
+};
+
+T['Tubo G1 (OD y espesor)'] = {
+  eps: 3e-7, idIdx: 6,
+  etq: ['OD 3.18 mm · t 0.813 mm','OD 3.18 mm · t 0.889 mm','OD 4.76 mm · t 0.813 mm','OD 4.76 mm · t 0.889 mm','OD 6.35 mm · t 0.889 mm','OD 6.35 mm · t 1.24 mm','OD 7.94 mm · t 0.889 mm','OD 7.94 mm · t 1.24 mm','OD 9.53 mm · t 0.889 mm','OD 9.53 mm · t 1.24 mm','OD 12.7 mm · t 1.24 mm','OD 12.7 mm · t 1.65 mm','OD 15.88 mm · t 1.24 mm','OD 15.88 mm · t 1.65 mm','OD 19.05 mm · t 1.24 mm','OD 19.05 mm · t 1.65 mm','OD 22.23 mm · t 1.24 mm','OD 22.23 mm · t 1.65 mm','OD 25.4 mm · t 1.65 mm','OD 25.4 mm · t 2.11 mm','OD 31.75 mm · t 1.65 mm','OD 31.75 mm · t 2.11 mm','OD 38.1 mm · t 1.65 mm','OD 38.1 mm · t 2.11 mm','OD 44.45 mm · t 1.65 mm','OD 44.45 mm · t 2.11 mm','OD 50.8 mm · t 1.65 mm','OD 50.8 mm · t 2.11 mm'],
+  filas: [
+    ['1/8',3.18,0.032,0.813,0.061,0.00508,1.549,2.029e-05,1.885e-06],
+    ['1/8',3.18,0.035,0.889,0.055,0.00458,1.397,1.65e-05,1.533e-06],
+    ['3/16',4.76,0.032,0.813,0.124,0.01029,3.137,8.319e-05,7.728e-06],
+    ['3/16',4.76,0.035,0.889,0.117,0.00979,2.985,7.53e-05,6.996e-06],
+    ['1/4',6.35,0.035,0.889,0.18,0.015,4.572,0.0001767,1.642e-05],
+    ['1/4',6.35,0.049,1.24,0.152,0.01267,3.861,0.000126,1.171e-05],
+    ['5/16',7.94,0.035,0.889,0.243,0.02021,6.16,0.0003207,2.98e-05],
+    ['5/16',7.94,0.049,1.24,0.215,0.01788,5.448,0.0002509,2.331e-05],
+    ['3/8',9.53,0.035,0.889,0.305,0.0254,7.747,0.0005074,4.714e-05],
+    ['3/8',9.53,0.049,1.24,0.277,0.02308,7.036,0.0004185,3.888e-05],
+    ['1/2',12.7,0.049,1.24,0.402,0.0335,10.21,0.0008814,8.189e-05],
+    ['1/2',12.7,0.065,1.65,0.37,0.0308,9.4,0.0007467,6.937e-05],
+    ['5/8',15.88,0.049,1.24,0.527,0.04392,13.39,0.001515,0.0001407],
+    ['5/8',15.88,0.065,1.65,0.495,0.04125,12.57,0.001336,0.0001242],
+    ['3/4',19.05,0.049,1.24,0.652,0.05433,16.56,0.002319,0.0002154],
+    ['3/4',19.05,0.065,1.65,0.62,0.05167,15.75,0.002097,0.0001948],
+    ['7/8',22.23,0.049,1.24,0.777,0.06475,19.74,0.003293,0.0003059],
+    ['7/8',22.23,0.065,1.65,0.745,0.06208,18.92,0.003027,0.0002812],
+    [1,25.4,0.065,1.65,0.87,0.0725,22.1,0.004128,0.0003835],
+    [1,25.4,0.083,2.11,0.834,0.0695,21.18,0.003794,0.0003524],
+    [1.25,31.75,0.065,1.65,1.12,0.09333,28.45,0.006842,0.0006356],
+    [1.25,31.75,0.083,2.11,1.084,0.09033,27.53,0.006409,0.0005954],
+    [1.5,38.1,0.065,1.65,1.37,0.1142,34.8,0.01024,0.000951],
+    [1.5,38.1,0.083,2.11,1.334,0.1112,33.88,0.009706,0.0009017],
+    [1.75,44.45,0.065,1.65,1.62,0.135,41.15,0.01431,0.00133],
+    [1.75,44.45,0.083,2.11,1.584,0.132,40.23,0.01368,0.001271],
+    [2,50.8,0.065,1.65,1.87,0.1558,47.5,0.01907,0.001772],
+    [2,50.8,0.083,2.11,1.834,0.1528,46.58,0.01835,0.001704]
+  ]
+};
+
+T['Tubo G2 (OD, t, ID)'] = {
+  eps: 3e-7, idIdx: 2,
+  etq: ['OD 6 mm · t 0.8 mm','OD 6 mm · t 1 mm','OD 8 mm · t 1 mm','OD 8 mm · t 1.2 mm','OD 15 mm · t 1.2 mm','OD 15 mm · t 1.5 mm','OD 20 mm · t 1.2 mm','OD 20 mm · t 1.5 mm','OD 25 mm · t 1.5 mm','OD 25 mm · t 2 mm','OD 32 mm · t 1.5 mm','OD 32 mm · t 2 mm','OD 40 mm · t 1.5 mm','OD 40 mm · t 2 mm','OD 50 mm · t 1.5 mm','OD 50 mm · t 2 mm','OD 60 mm · t 2 mm','OD 60 mm · t 2.8 mm','OD 80 mm · t 2.8 mm','OD 100 mm · t 3.5 mm','OD 120 mm · t 3.5 mm','OD 140 mm · t 5 mm','OD 160 mm · t 5.5 mm','OD 180 mm · t 6 mm','OD 200 mm · t 7 mm','OD 220 mm · t 8 mm','OD 240 mm · t 9 mm','OD 260 mm · t 10 mm'],
+  filas: [
+    [6,0.8,4.4,1.521e-05],[6,1,4,1.257e-05],[8,1,6,2.827e-05],[8,1.2,5.6,2.463e-05],
+    [15,1.2,12.6,0.0001247],[15,1.5,12,0.0001131],[20,1.2,17.6,0.0002433],[20,1.5,17,0.000227],
+    [25,1.5,22,0.0003801],[25,2,21,0.0003464],[32,1.5,29,0.0006605],[32,2,28,0.0006158],
+    [40,1.5,37,0.001075],[40,2,36,0.001018],[50,1.5,47,0.001735],[50,2,46,0.001662],
+    [60,2,56,0.002463],[60,2.8,54.4,0.002324],[80,2.8,74.4,0.004347],[100,3.5,93,0.006793],
+    [120,3.5,113,0.01003],[140,5,130,0.01327],[160,5.5,149,0.01744],[180,6,168,0.02217],
+    [200,7,186,0.02717],[220,8,204,0.03269],[240,9,222,0.03871],[260,10,240,0.04524]
+  ]
+};
+
+T['Tubo G3 (con presión)'] = {
+  eps: 3e-7, idIdx: 2,
+  etq: ['OD 16 mm · t 1.5 mm · 16 bar','OD 20 mm · t 1.5 mm · 16 bar','OD 25 mm · t 1.9 mm · 16 bar','OD 32 mm · t 2.4 mm · 16 bar','OD 40 mm · t 3 mm · 16 bar','OD 50 mm · t 2.4 mm · 10 bar','OD 50 mm · t 3.7 mm · 16 bar','OD 63 mm · t 3 mm · 10 bar','OD 63 mm · t 4.7 mm · 16 bar','OD 75 mm · t 3.6 mm · 10 bar','OD 75 mm · t 5.6 mm · 16 bar','OD 90 mm · t 2.8 mm · 6 bar','OD 90 mm · t 4.3 mm · 10 bar','OD 90 mm · t 6.7 mm · 16 bar','OD 125 mm · t 3.1 mm · 6 bar','OD 125 mm · t 4.8 mm · 10 bar','OD 125 mm · t 7.4 mm · 16 bar','OD 160 mm · t 4 mm · 6 bar','OD 160 mm · t 6.2 mm · 10 bar','OD 160 mm · t 9.5 mm · 16 bar','OD 200 mm · t 4.9 mm · 6 bar','OD 200 mm · t 7.7 mm · 10 bar','OD 200 mm · t 11.9 mm · 16 bar','OD 250 mm · t 6.2 mm · 6 bar','OD 250 mm · t 9.6 mm · 10 bar','OD 250 mm · t 14.8 mm · 16 bar','OD 400 mm · t 9.8 mm · 6 bar','OD 500 mm · t 12.3 mm · 6 bar'],
+  filas: [
+    [16,1.5,13,0.0001327,16],[20,1.5,17,0.000227,16],[25,1.9,21.2,0.000353,16],[32,2.4,27.2,0.0005811,16],
+    [40,3,34,0.0009079,16],[50,2.4,45.2,0.001605,10],[50,3.7,42.6,0.001425,16],[63,3,57,0.002552,10],
+    [63,4.7,53.6,0.002256,16],[75,3.6,67.8,0.00361,10],[75,5.6,63.8,0.003197,16],[90,2.8,84.4,0.005595,6],
+    [90,4.3,81.4,0.005204,10],[90,6.7,76.6,0.004608,16],[125,3.1,118.8,0.01108,6],[125,4.8,115.4,0.01046,10],
+    [125,7.4,110.2,0.009538,16],[160,4,152,0.01815,6],[160,6.2,147.6,0.01711,10],[160,9.5,141,0.01561,16],
+    [200,4.9,190.2,0.02841,6],[200,7.7,184.6,0.02676,10],[200,11.9,176.2,0.02438,16],[250,6.2,237.6,0.04434,6],
+    [250,9.6,230.8,0.04184,10],[250,14.8,220.4,0.03815,16],[400,9.8,380.4,0.1137,6],[500,12.3,475.4,0.1775,6]
+  ]
+};
+
+/* Tablas virtuales: copian C40/C80 cambiando solo ε */
+T['Acero galvanizado'] = { ...T['Acero comercial Cédula 40'], eps: 1.5e-4 };
+T['Hierro fundido']   = { ...T['Acero comercial Cédula 40'], eps: 2.4e-4 };
+T['PVC C-40']         = { ...T['Acero comercial Cédula 40'], eps: 3e-7 };
+T['PVC C-80']         = { ...T['Acero comercial Cédula 80'], eps: 3e-7 };
+T['Polietileno']      = { ...T['Acero comercial Cédula 40'], eps: 3e-7 };
+T['Concreto']         = { ...T['Acero comercial Cédula 40'], eps: 1.2e-4 };
+
+/* ---------- 2. MOTOR ---------- */
+const Motor = {
+  factorFriccion(Re, relRug) {
+    if (Re <= 0) return 0;
+    if (Re < 2300) return 64 / Re;
+    if (Re < 4000) return 0.03;
+    let f = 0.25 / Math.pow(Math.log10(relRug / 3.7 + 5.74 / Math.pow(Re, 0.9)), 2);
+    for (let i = 0; i < 8; i++) f = 1 / Math.pow(-2 * Math.log10(relRug / 3.7 + 2.51 / (Re * Math.sqrt(f))), 2);
+    return f;
+  },
+  calcular({ Q, D, L, eps, K, rho, mu, eta = 0.75 }) {
+    const A = Math.PI * D * D / 4;
+    const V = Q / A;
+    const Re = rho * V * D / mu;
+    const f = Motor.factorFriccion(Re, eps / D);
+    const g = 9.81;
+    const hf = f * (L / D) * V * V / (2 * g);
+    const hm = K * V * V / (2 * g);
+    const hL = hf + hm;
+    const dP = rho * g * hL;
+    const P_hid = rho * g * Q * hL;
+    const P_eje = P_hid / eta;
+    const regimen = Re < 2300 ? 'Laminar' : Re < 4000 ? 'Transición' : 'Turbulento';
+    return { A, V, Re, f, hf, hm, hL, dP, P_hid, P_eje, regimen };
+  }
+};
+
+/* ---------- 3. MODAL ---------- */
+function abrirModal(tablaInicial) {
+  const old = document.getElementById('tub-modal');
+  if (old) old.remove();
+  const tabla = tablaInicial && T[tablaInicial] ? tablaInicial : 'Acero comercial Cédula 40';
+  const epsDef = T[tabla].eps;
+
+  const modal = document.createElement('div');
+  modal.id = 'tub-modal';
+  modal.innerHTML = `
+    <div id="tub-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px">
+      <div style="background:#fff;color:#111;border-radius:14px;max-width:620px;width:100%;max-height:94vh;overflow:auto;padding:20px;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <h2 style="margin:0;font-size:20px;display:flex;align-items:center;gap:10px">
+            <img src="icon-192.png" alt="" style="width:32px;height:32px;border-radius:8px">
+            Tuberías
+          </h2>
+          <button id="tub-x" style="border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:#666">✕</button>
+        </div>
+        <div style="display:grid;gap:12px;grid-template-columns:1fr 1fr">
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">Material</span>
+            <select id="tub-tabla" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px">
+              ${Object.keys(T).map(k => `<option${k === tabla ? ' selected' : ''}>${k}</option>`).join('')}
+            </select>
+          </label>
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">Tamaño</span>
+            <select id="tub-tam" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px"></select>
+          </label>
+        </div>
+        <div style="display:grid;gap:12px;grid-template-columns:1fr 1fr;margin-top:10px">
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">Longitud (m)</span>
+            <input id="tub-L" value="10" inputmode="decimal" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px">
+          </label>
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">Caudal (m³/h)</span>
+            <input id="tub-Q" value="5" inputmode="decimal" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px">
+          </label>
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">Rugosidad ε (m)</span>
+            <input id="tub-eps" value="${epsDef}" inputmode="decimal" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px">
+          </label>
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">ΣK accesorios</span>
+            <input id="tub-K" value="2" inputmode="decimal" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px">
+          </label>
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">Densidad ρ (kg/m³)</span>
+            <input id="tub-rho" value="998" inputmode="decimal" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px">
+          </label>
+          <label style="display:block"><span style="font-size:13px;color:#666;display:block;margin-bottom:4px">Viscosidad μ (Pa·s)</span>
+            <input id="tub-mu" value="0.00102" inputmode="decimal" style="width:100%;padding:10px;border:1px solid #ccd;border-radius:8px;font-size:15px">
+          </label>
+        </div>
+        <button id="tub-calc" style="width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;background:#0A7EA8;color:#fff;font-size:16px;font-weight:700;cursor:pointer">Calcular</button>
+        <div id="tub-res" style="margin-top:14px"></div>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+
+  const $ = id => modal.querySelector('#' + id);
+  const fillTam = () => {
+    const t = T[$('tub-tabla').value];
+    $('tub-tam').innerHTML = t.etq.map((e, i) => `<option value="${i}">${e}</option>`).join('');
+  };
+  $('tub-tabla').addEventListener('change', () => {
+    fillTam();
+    $('tub-eps').value = T[$('tub-tabla').value].eps;
+  });
+  fillTam();
+  $('tub-x').addEventListener('click', () => modal.remove());
+  $('tub-overlay').addEventListener('click', e => { if (e.target.id === 'tub-overlay') modal.remove(); });
+  $('tub-calc').addEventListener('click', () => {
+    const t = T[$('tub-tabla').value], i = +$('tub-tam').value, f = t.filas[i];
+    const D = f[t.idIdx] / 1000;
+    const r = Motor.calcular({
+      Q: +$('tub-Q').value / 3600, D, L: +$('tub-L').value,
+      eps: +$('tub-eps').value, K: +$('tub-K').value,
+      rho: +$('tub-rho').value, mu: +$('tub-mu').value
+    });
+    const n = v => v.toLocaleString('es', { maximumFractionDigits: 4 });
+    $('tub-res').innerHTML = `
+      <div style="background:#f5f7fa;border-radius:10px;padding:14px;font-size:14px;color:#111">
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e0e5ea"><span>Régimen</span><b>${r.regimen} (Re = ${n(r.Re)})</b></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e0e5ea"><span>Velocidad</span><b>${n(r.V)} m/s</b></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e0e5ea"><span>f (Darcy)</span><b>${n(r.f)}</b></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e0e5ea"><span>hf fricción</span><b>${n(r.hf)} m</b></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e0e5ea"><span>hm menores</span><b>${n(r.hm)} m</b></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e0e5ea"><span>Pérdida total</span><b>${n(r.hL)} m · ΔP = ${n(r.dP/1000)} kPa</b></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e0e5ea"><span>Potencia hidráulica</span><b>${n(r.P_hid)} W</b></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0"><span>Potencia eje (η=0.75)</span><b>${n(r.P_eje)} W</b></div>
+      </div>`;
+  });
+}
+
+/* ---------- 4. HOOK A LA PALETA ---------- */
+const MATCH = [
+  ['cédula 40', 'Acero comercial Cédula 40'],
+  ['cédula 80', 'Acero comercial Cédula 80'],
+  ['cobre tipo k', 'Cobre tipo K'],
+  ['hierro dúctil', 'Hierro dúctil'],
+  ['tubo g1', 'Tubo G1 (OD y espesor)'],
+  ['tubo g2', 'Tubo G2 (OD, t, ID)'],
+  ['tubo g3', 'Tubo G3 (con presión)'],
+  ['galvanizado', 'Acero galvanizado'],
+  ['hierro fundido', 'Hierro fundido'],
+  ['pvc c-40', 'PVC C-40'],
+  ['pvc c-80', 'PVC C-80'],
+  ['polietileno', 'Polietileno'],
+  ['concreto', 'Concreto']
+];
+
+function hookPaleta() {
+  if (!document.body) return;
+  document.querySelectorAll('button').forEach(btn => {
+    if (btn.dataset.tubHook) return;
+    const txt = (btn.textContent || '').toLowerCase();
+    const m = MATCH.find(([k]) => txt.includes(k));
+    if (!m) return;
+    btn.dataset.tubHook = '1';
+    btn.disabled = false;
+    btn.style.pointerEvents = 'auto';
+    btn.style.opacity = '1';
+    /* Oculta el badge "pronto" si existe */
+    btn.querySelectorAll('*').forEach(el => {
+      if (el.children.length === 0 && el.textContent.trim().toLowerCase() === 'pronto') {
+        el.style.display = 'none';
+      }
+    });
+    /* Intercepta el clic en fase de captura: gana a cualquier listener previo */
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      abrirModal(m[1]);
+    }, true);
+  });
+}
+
+/* ---------- 5. API + INIT ---------- */
+window.Tuberias = { abrir: abrirModal, motor: Motor, datos: T };
+
+function init() { hookPaleta(); }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+/* Re-engancha cuando la paleta se re-renderice */
+const obs = new MutationObserver(() => hookPaleta());
+if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+else document.addEventListener('DOMContentLoaded', () => obs.observe(document.body, { childList: true, subtree: true }));
+})();
