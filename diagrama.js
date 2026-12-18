@@ -163,6 +163,11 @@ addEventListener('pointerup', finNivel); addEventListener('pointercancel', finNi
 const esCodoE = n => /^Codo/.test(n);
 /* nombre con numeración propia: Tubería 1, Tubería 2…; Codo 1 de 90°, Codo 2 de 90°, Codo 1 de 45°…; otros equipos: nombre (1), (2)… */
 const fmtNombre = (nom, k) => esTubo(nom) ? `Tubería ${k}` : /^Codo de /.test(nom) ? nom.replace(/^Codo de /, `Codo ${k} de `) : `${nom} (${k})`;
+function migraNombres() {
+  if (!D || !D.bloques) return;
+  const viejo = b => b.eq && EQ[b.eq] && new RegExp('^' + EQ[b.eq].n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\d+$').test(b.n || '');
+  D.bloques.filter(viejo).sort((p, q) => p.id - q.id).forEach(b => { b.n = nombreNuevo(b.eq); });
+}
 function nombreNuevo(nom) {
   const re = new RegExp('^' + fmtNombre(nom, '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('@@', '(\\d+)') + '$');
   let m = 0; D.bloques.forEach(z => { const r = re.exec(z.n || ''); if (r && +r[1] > m) m = +r[1]; });
@@ -941,6 +946,7 @@ function etiqueta(o, svg, x, y, w, h) {
   return `<g data-lab="1" transform="translate(${dx} ${dy})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>${svg}</g>`;
 }
 function lienzo() {
+  migraNombres();
   roles(); sincAcc();
   const h = ancho(); let lineas = '', tarjetas = '', minX = 0, minY = 0, maxX = h ? 900 : 390, maxY = h ? 390 : 620;
   const ang = (o, d) => h ? (d[0] >= o[0] ? 0 : 180) : (d[1] >= o[1] ? 90 : 270);
@@ -1046,12 +1052,12 @@ function lienzo() {
       /* datos que el usuario marcó en "Mostrar" (caudal, Reynolds, f), debajo de la tubería */
       const lt0 = window.Tuberias ? Tuberias.etiquetas(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
       const tipoN = EQ[b.eq].n, mt = /^(.*?)\s+(Cédula \d+)$/.exec(tipoN), vert = Math.abs(Math.cos(r)) < Math.abs(Math.sin(r));
-      const cab = vert && mt ? [mt[1], `${mt[2]} (${b.n})`] : [`${tipoN} (${b.n})`], nom = window.Tuberias ? Tuberias.nominal(b) : '';
-      const resto = [...(nom ? [nom] : []), ...lt0], nl = cab.length + resto.length;
+      const nom = window.Tuberias ? Tuberias.nominal(b) : '';
+      const cab = vert && mt ? [`${mt[1]} (${b.n})`, `${mt[2]}${nom ? ' · ' + nom : ''}`] : [`${tipoN} (${b.n})`], resto = [...(vert && mt ? [] : nom ? [nom] : []), ...lt0], nl = cab.length + resto.length;
       const ex = Math.abs(hw * Math.cos(r)) + 24, ey = Math.abs(hw * Math.sin(r)) + 50;
       minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey - 19 * nl); maxY = Math.max(maxY, y + ey);
       const ty = -ext - 10 - 19 * (nl - 1);
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text class="nom" text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${esc(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text${k === 0 || !(vert && mt) ? ' class="nom"' : ''} text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${esc(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
