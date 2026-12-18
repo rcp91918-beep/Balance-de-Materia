@@ -509,3 +509,6 @@ g[data-e] text.tm,g[data-e] text.tn,#lz .tq{fill:#e8590c!important}
 .pcats button{white-space:nowrap;flex:none}.pcats button.on::after{display:none}
 #pitems{max-height:24vh;overflow:auto}
 }
+
+/* tubo largo: asas para alargar y acortar */
+.tasa{fill:var(--panel);stroke:#0f6a8f;stroke-width:2;cursor:ew-resize}.tasa:hover{fill:#0f6a8f}

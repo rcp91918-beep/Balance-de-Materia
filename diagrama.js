@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt
 const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path class="ic" d="${TIPOS[t][1]}"/></svg>`;
 /* ---------- Paleta por categorías (v4.1) ---------- */
 const trazo = d => `<path class="ic" d="${d}"/>`;
-const tubo = (txt, n, info) => ({ n, info, vb: '-24 -16 48 32', w: 62, h: 38, svg: `<path class="ic" d="M-22-9H22M-22 9H22M-22-9V9M22-9V9"/><text class="ict" y="4" text-anchor="middle">${txt}</text>` });
+const tubo = (txt, n, info) => ({ n, info, code: txt, vb: '-24 -16 48 32', w: 62, h: 38, svg: `<path class="ic" d="M-22-9H22M-22 9H22M-22-9V9M22-9V9"/><text class="ict" y="4" text-anchor="middle">${txt}</text>` });
 const pr = (n, d, info, extra = '') => ({ n, info, svg: trazo(d) + extra });
 const CATS = [['todo', 'Mostrar todo'], ['reac', 'Reactores'], ['sepa', 'Separadores'], ['aju', 'Ajuste'], ['tubo', 'Tuberías'], ['mezc', 'Mezcladores'], ['valv', 'Válvulas'], ['codo', 'Codos'], ['otro', 'Otros'], ['bomb', 'Bombas']];
 /* { t } = equipo que ya funciona en el diagrama; el resto son "próximamente" hasta que se coloquen en el área de trabajo */
@@ -73,6 +73,21 @@ const iconoBloque = b => {
   const vb = it.vb || '-16 -16 32 32', [vx, vy, vw, vh] = vb.split(' ');
   return `<svg x="${vx}" y="${vy}" width="${vw}" height="${vh}" viewBox="${vb}" style="overflow:visible">${it.svg}</svg>`;
 };
+const esAcc = n => ['valv', 'codo'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n);
+const tuboB = b => !!(b.eq && esTubo(b.eq));
+/* medio ancho y medio alto del bloque en pantalla: el tubo es largo y delgado */
+const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : [28, 28];
+const inv = (X, Y) => ancho() ? [Y, X / 1.5] : [X, Y];
+const limDx = (t, a) => { const m = semi(t)[0] - 16; return Math.max(-m, Math.min(m, a.dx || 0)); };
+/* los accesorios enganchados siguen al tubo: solo guardan su desplazamiento a lo largo de él */
+function sincAcc() {
+  D.bloques.forEach(a => {
+    if (!a.en) return;
+    const t = bl(a.en); if (!t || !tuboB(t)) { delete a.en; delete a.dx; return; }
+    a.dx = limDx(t, a); const [X, Y] = P(t.x, t.y); [a.x, a.y] = inv(X + a.dx, Y).map(Math.round);
+  });
+}
+const tuboBajo = p => D.bloques.find(t => tuboB(t) && !t.en && Math.abs(p.x - P(t.x, t.y)[0]) <= semi(t)[0] && Math.abs(p.y - P(t.x, t.y)[1]) <= 40);
 let nEf = 3, pCat = (() => { try { return localStorage.getItem('ent_pcat'); } catch (e) { return null; } })();
 if (!CATS.some(c => c[0] === pCat)) pCat = 'todo';
 const nomItem = it => it.t ? (it.t === 'tren' ? 'Evap. de efectos' : TIPOS[it.t][0]) : it.n;
@@ -314,6 +329,7 @@ function resolver() {
   const dos = roles(), separadas = new Map();
   const S = D.corr.map(s => ({ F: v(s.F, esc0 / 2, 'flujo de ' + s.n), x: comp(s).map((val, j) => v(val, 1 / nc, `${D.comps[j]} en ${s.n}`)) }));
   D.bloques.forEach(b => {
+    if (b.en) return;
     const l = D.corr.map((s, i) => [s.a === b.id ? 1 : s.de === b.id ? -1 : 0, i]).filter(o => o[0]);
     if (!l.some(o => o[0] > 0) || !l.some(o => o[0] < 0)) throw new Error(b.n + ' necesita al menos una entrada y una salida.');
     const bal = f => q => l.reduce((t, [sg, i]) => t + sg * S[i].F(q) * f(i, q), 0);
@@ -680,7 +696,7 @@ function etiqueta(o, svg, x, y, w, h) {
   return `<g data-lab="1" transform="translate(${dx} ${dy})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>${svg}</g>`;
 }
 function lienzo() {
-  roles();
+  roles(); sincAcc();
   const h = ancho(); let lineas = '', tarjetas = '', minX = 0, minY = 0, maxX = h ? 900 : 390, maxY = h ? 390 : 620;
   const ang = (o, d) => h ? (d[0] >= o[0] ? 0 : 180) : (d[1] >= o[1] ? 90 : 270);
   /* hit = trazo transparente ancho para poder agarrar la línea con el mouse o el dedo */
@@ -698,13 +714,13 @@ function lienzo() {
   /* puertos: entradas por izquierda o arriba, salidas por derecha o abajo; en un mismo lado se reparten */
   const lados = {}, puerto = new Map();
   const reg = (b, pt, ent, key) => { const [bx, by] = P(b.x, b.y), dx = pt[0] - bx, dy = pt[1] - by;
-    const L = ent ? (dy < -28 && -dy > -dx ? 't' : 'l') : (dy > 28 && dy > dx ? 'b' : 'r');
-    (lados[b.id + L] = lados[b.id + L] || []).push({ key, L, bx, by, o: L === 'l' || L === 'r' ? dy : dx }); };
+    const [hw, hh] = semi(b), L = ent ? (dy < -hh && -dy > -dx ? 't' : 'l') : (dy > hh && dy > dx ? 'b' : 'r');
+    (lados[b.id + L] = lados[b.id + L] || []).push({ key, L, bx, by, hw, hh, o: L === 'l' || L === 'r' ? dy : dx }); };
   D.corr.forEach((s, i) => { const pt = P(s.px, s.py); if (s.a) reg(bl(s.a), pt, true, 'a' + i); if (s.de) reg(bl(s.de), pt, false, 'd' + i); });
   D.ener.forEach((e, i) => { if (e.b) reg(bl(e.b), P(e.px, e.py), !(qEner(e) < 0), 'e' + i); });
   Object.values(lados).forEach(l => l.sort((p, q) => p.o - q.o).forEach((p, k) => {
     const off = (k - (l.length - 1) / 2) * Math.min(16, 40 / Math.max(1, l.length - 1)), hor = p.L === 'l' || p.L === 'r', sg = p.L === 'l' || p.L === 't' ? -1 : 1;
-    puerto.set(p.key, { hor, sg, k, q: hor ? [p.bx + sg * 28, p.by + off] : [p.bx + off, p.by + sg * 28] }); }));
+    puerto.set(p.key, { hor, sg, k, q: hor ? [p.bx + sg * p.hw, p.by + off] : [p.bx + off, p.by + sg * p.hh] }); }));
   /* la línea termina dentro de la flecha grande (sin punta suelta) y la flecha toma su dirección */
   const giro = new Map();
   const union = (pt, key, haciaBloque, cls, extra = '') => {
@@ -758,7 +774,12 @@ function lienzo() {
     minX = Math.min(minX, x - 100); maxX = Math.max(maxX, x + 200); minY = Math.min(minY, y - 40 - (h && b.tren ? 19 * (datos.length + 1) : 0)); maxY = Math.max(maxY, y + 50 + (h && b.tren ? 0 : 19 * datos.length));
     const nl = datos.length + 1, top = -42 - 19 * (nl - 1);
     const juntos = h && b.tren ? etiqueta(b, `<text class="nom" text-anchor="middle" x="0" y="${top}">${esc(b.n)}</text>${datos.map((t, k) => `<text text-anchor="middle" x="0" y="${top + 19 * (k + 1)}">${esc(t)}</text>`).join('')}`, -90, top - 18, 180, 19 * nl + 12) : '';
-    tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
+    if (b.en) {
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>`, -80, 30, 160, 22)}</g>`;
+    } else if (tuboB(b)) {
+      const [hw] = semi(b); minX = Math.min(minX, x - hw - 24); maxX = Math.max(maxX, x + hw + 24);
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/>${etiqueta(b, `<text class="nom" text-anchor="middle" y="-26">${esc(b.n)}</text>`, -90, -46, 180, 24)}</g>`;
+    } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
   if (D.trenes.length && ancho() && !$('#diag').classList.contains('sinpal')) maxX += (maxX - minX) * .2;
@@ -883,6 +904,7 @@ function hojaEfecto(b, nota = '', bien = false) {
 }
 function hojaBloque(b, nota = '', bien = false) {
   if (b.tren) return hojaEfecto(b, nota, bien);
+  if (b.en) { const t = bl(b.en); hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="ok">Enganchado a la tubería «${esc(t ? t.n : '')}». Arrástralo a la izquierda o a la derecha sobre el tubo; si lo sacas del tubo, se suelta.</div><button class="btn" data-d="soltarAcc">Soltar del tubo</button> <button class="btn" data-d="cerrar">Cerrar</button>`); $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); } }; $('#hoja').dataset.b = b.id; return; }
   const columna = (k, titulo) => {
     const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
     const libres = D.corr.filter(c => !c[mio] && c[otro] !== b.id);
@@ -1311,7 +1333,7 @@ function colocar(c, b, ent, arriba) {
 }
 function nuevaCorriente(de, a, px, py) { let k = 1; while (D.corr.some(s => s.n === String(k))) k++; D.corr.push({ n: String(k), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '', x: D.comps.map(() => ''), vap: false }); }
 /* bloque bajo el punto (coordenadas guardadas) */
-const cerca = (x, y, menos) => D.bloques.find(b => { const [a, c] = P(b.x, b.y), [d, e] = P(x, y); return !b.tren && b.id !== menos && Math.hypot(a - d, c - e) < 55; });
+const cerca = (x, y, menos) => D.bloques.find(b => { const [a, c] = P(b.x, b.y), [d, e] = P(x, y), [hw, hh] = semi(b); return !b.tren && !b.en && b.id !== menos && (tuboB(b) ? Math.abs(a - d) < hw + 30 && Math.abs(c - e) < hh + 30 : Math.hypot(a - d, c - e) < 55); });
 function conectar(s, x, y) {
   if (s.tren) return false;
   const b = cerca(x, y, s.de || s.a); if (!b || s.de && s.a) return false;
@@ -1325,17 +1347,34 @@ function conectar(s, x, y) {
 $('#diag').addEventListener('pointerdown', pdPaleta); $('#side').addEventListener('pointerdown', pdPaleta);
 function pdPaleta(e) {
   if (toques.size > 1) return;
+  const hd = e.target.closest('[data-hl]');
+  if (hd) {
+    e.preventDefault(); const o = bl(+hd.closest('[data-b]').dataset.b);
+    arr = { resize: o, lado: hd.dataset.hl, x: e.clientX, y: e.clientY, p0: enLienzo(e), len0: o.len || 160, c0: P(o.x, o.y)[0], dx0: Object.fromEntries(D.bloques.filter(a => a.en === o.id).map(a => [a.id, a.dx || 0])) };
+    return;
+  }
   const p = e.target.closest('[data-p]'), g = e.target.closest('#lz [data-b], #lz [data-s], #lz [data-e]');
   if (p) arr = { tipo: p.dataset.p, x: e.clientX, y: e.clientY };
   else if (g) {
     e.preventDefault();
     const b = !!g.dataset.b, en = g.dataset.e != null, o = b ? bl(+g.dataset.b) : en ? D.ener[g.dataset.e] : D.corr[g.dataset.s], [x, y] = punto(e);
-    arr = { o, b, e: en, i: +(en ? g.dataset.e : g.dataset.s), x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y,
+    arr = { dx0: o.dx || 0, o, b, e: en, i: +(en ? g.dataset.e : g.dataset.s), x: e.clientX, y: e.clientY, dx: (b ? o.x : o.px) - x, dy: (b ? o.y : o.py) - y,
       etq: !!e.target.closest('[data-lab]') && !modo, lab: o.lab || [0, 0], p0: enLienzo(e) };
   }
 }
 addEventListener('pointermove', e => {
+  if (arr && arr.resize) {
+    if (!arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 4) return;
+    if (!arr.movio) snap();
+    arr.movio = true;
+    const o = arr.resize, sg = arr.lado === 'r' ? 1 : -1, d = enLienzo(e).x - arr.p0.x;
+    const len = Math.round(Math.max(80, Math.min(700, arr.len0 + sg * d))), real = len - arr.len0, Y = P(o.x, o.y)[1];
+    o.len = len; [o.x, o.y] = inv(arr.c0 + sg * real / 2, Y).map(Math.round);
+    D.bloques.forEach(a => { if (a.en === o.id) a.dx = arr.dx0[a.id] - sg * real / 2; });
+    return lienzo();
+  }
   if (arr && arr.etq) {
+
     if (!arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
     if (!arr.movio) snap();
     const p = enLienzo(e); arr.movio = true;
@@ -1348,6 +1387,11 @@ addEventListener('pointermove', e => {
     return $('#lz').insertAdjacentHTML('beforeend', `<path class="m" stroke-dasharray="5 4" style="pointer-events:none" d="M${x1} ${y1}L${x2} ${y2}"/>`);
   }
   if (!arr || !arr.o || modo || !arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
+  if (arr.b && arr.o.en) {
+    const t = bl(arr.o.en), p = enLienzo(e);
+    if (t && Math.abs(p.y - P(t.x, t.y)[1]) < 70) { arr.movio = true; arr.o.dx = Math.round(arr.dx0 + p.x - arr.p0.x); return lienzo(); }
+    delete arr.o.en; delete arr.o.dx; const [qx, qy] = punto(e); arr.dx = arr.o.x - qx; arr.dy = arr.o.y - qy;
+  }
   const [px, py] = punto(e), x = Math.round(px + arr.dx), y = Math.round(py + arr.dy); arr.movio = true; arr.fin = [px, py];
   if (arr.b) {
     /* las etiquetas de sus corrientes externas acompañan al bloque */
@@ -1372,10 +1416,17 @@ addEventListener('pointerup', e => {
       let k = 1; while (D.ener.some(z => z.n === 'Q' + k)) k++;
       D.ener.push({ n: 'Q' + k, b: 0, px: x, py: y, Q: '' }); conectarE(D.ener[D.ener.length - 1], x, y);
     } else if (a.tipo === 'tren') crearTren(+$('#nefectos').value, movio ? [x, y] : null);
-    else if (a.tipo.startsWith('eq:')) { const nom = a.tipo.slice(3); if (EQ[nom]) D.bloques.push({ id: D.id++, n: `${nom} ${D.id - 1}`, t: tipoEq(nom), eq: nom, x, y }); }
+    else if (a.tipo.startsWith('eq:')) { const nom = a.tipo.slice(3); if (EQ[nom]) {
+        const nb = { id: D.id++, n: `${nom} ${D.id - 1}`, t: tipoEq(nom), eq: nom, x, y };
+        if (esTubo(nom)) nb.len = 160;
+        if (movio && esAcc(nom)) { const p = enLienzo(e), tb = tuboBajo(p); if (tb) { nb.en = tb.id; nb.dx = Math.round(p.x - P(tb.x, tb.y)[0]); } }
+        D.bloques.push(nb);
+      } }
     else D.bloques.push({ id: D.id++, n: `${TIPOS[a.tipo][0]} ${D.id - 1}`, t: a.tipo, x, y });
     return cambio();
   }
+  if (a.resize) { if (a.movio) { guardar(); document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = false); } return lienzo(); }
+  if (a.b && a.movio && !a.o.en && !a.o.tren && esAcc(a.o.eq) && modo !== 'unir') { const p = enLienzo(e), tb = tuboBajo(p); if (tb) { a.o.en = tb.id; a.o.dx = Math.round(p.x - P(tb.x, tb.y)[0]); return cambio(); } }
   if (a.etq && a.movio) { guardar(); document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = false); return; }
   if (modo === 'unir' && a.o.tren) return lienzo();
   if (modo === 'unir') {
@@ -1410,6 +1461,7 @@ const clic = e => {
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
+  if (d === 'soltarAcc' && b) { delete b.en; delete b.dx; cerrar(); lienzo(); }
   if (d === 'tecla') return tecla(v);
   if (d === 'tubmodal') { $('#side').classList.remove('ab'); if (window.Tuberias) Tuberias.abrir(); return; }
   if (d === 'todotren') { D.corr.forEach(c => { if (c.tren) c.ver = { ...TODO }; }); guardar(); const e = simular(); cerrar(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); }
