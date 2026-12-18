@@ -374,7 +374,7 @@ function accesorios(d, ctx) {
 }
 function htmlAcc(d, ctx) {
   const a = accesorios(d, ctx), n = a.lista.length;
-  const filas = a.lista.map(x => `<tr><td>${esc(x.n)}</td><td>${x.k == null ? 'sin K' : 'K = ' + num4(x.k)}</td></tr>`).join('');
+  const filas = a.lista.map(x => `<tr><td>${esc(x.n)}</td><td>${x.bomba && ctx && ctx.bombaTxt ? esc(ctx.bombaTxt(x.id)) : x.k == null ? 'sin K' : 'K = ' + num4(x.k)}</td></tr>`).join('');
   const tramo = ctx && ctx.tramo ? ctx.tramo() : 1;
   return `${tramo > 1 ? `<div class="info">Esta tubería es parte de un tramo de ${tramo} tuberías unidas con codos. Las corrientes se conectan solo en los extremos del tramo; aquí solo se escriben longitud, elevación y accesorios. Cada codo entre dos tuberías se cuenta una sola vez, en la más delgada.</div>` : ''}
     <div class="info"><b>Accesorios enganchados: ${n}</b> · ΣK total = ${num4(a.total)}${a.extra ? ` (${num4(a.auto)} de accesorios + ${num4(a.extra)} adicional)` : ''}${n ? `<table>${filas}</table>` : ''}</div>`;
@@ -497,5 +497,136 @@ function rotulo(b) {
   else if (e) p.push(...e.split(' · ').map(s => s.replace(/^(OD|t) /, '$1').replace(/ (mm|bar)$/, '$1')));
   return [`${mat} (${b.n})`, p.join(', ')].filter(Boolean);
 }
-window.Tuberias = { rotulo, nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
+
+/* ---------- 6. BOMBAS: ecuación de energía (Bernoulli) ----------
+   Se resuelve el tramo completo donde está la bomba:
+     P1/γ + z1 + v1²/2g + hA − hR − hL = P2/γ + z2 + v2²/2g
+   hA = carga que la bomba agrega al fluido; hR = carga que retira (turbina o motor); hL = pérdidas de las tuberías del tramo.
+   Potencia al fluido = γ·Q·hA · Entrada (eje) = potencia al fluido / η (bomba) · Eje (salida) = potencia del fluido · η (turbina) */
+const GR = 9.81, FT_M = 0.3048;
+const defBomba = () => ({ sent: 'agrega', eta: '70', hA: '', P: '', uH: 'm', ver: { hA: false, Pf: false, Pe: false, eta: false } });
+/* b.bomba guarda lo que el usuario cambió: hA siempre en m y la potencia en kJ/h; se muestran en la unidad elegida */
+const bombaDe = b => { /* se completa EN SITIO: quien guardó una referencia sigue editando el mismo objeto */
+  const d = defBomba(); if (!b.bomba) b.bomba = d; const bm = b.bomba;
+  Object.keys(d).forEach(k => { if (bm[k] === undefined) bm[k] = d[k]; }); bm.ver = Object.assign({ hA: false, Pf: false, Pe: false, eta: false }, bm.ver); return bm; };
+const unidadesW = c => c && c.unidadesW ? c.unidadesW() : ['kW'];
+const unidadW = (bm, c) => { const l = unidadesW(c); return l.includes(bm.uP) ? bm.uP : l.includes('kW') ? 'kW' : l.includes('hp') ? 'hp' : l[0]; };
+const aW = (kJh, u, c) => c && c.convW ? +c.convW(kJh, u, 1) : kJh / 3600;
+const deW = (v, u, c) => c && c.convW ? +c.convW(v, u, 0) : v * 3600;
+const aUH = (m, u) => u === 'ft' ? m / FT_M : m, deUH = (v, u) => u === 'ft' ? v * FT_M : v;
+const etaDe = bm => { const v = nv(bm.eta) / 100; return v > 0 && v <= 1 ? v : 0.7; };
+const f5 = v => v == null || !isFinite(v) ? '?' : +(+v).toPrecision(5);
+const lleno = v => !vacia(v) && isFinite(nv(v));
+
+/* carga que necesita el tramo: presión + elevación + velocidad + pérdidas */
+function reqTramo(c) {
+  const h = c.host; if (!h) return null;
+  const rs = resumen(h, c.ctxDe(h), true), Qh = rs && rs.Qh, rho = nv(datosDe(h).rho);
+  if (!(Qh > 0) || !(rho > 0)) return { Qh: Qh > 0 ? Qh : null, rho: rho > 0 ? rho : null, Hreq: null, notas: ['Falta el caudal: escríbelo en la tubería, o conecta una corriente de entrada con flujo y simula.'] };
+  const Q = Qh / 3600, notas = [], V = new Map(); let hL = 0, dz = 0, ok = true;
+  c.tubos.forEach(p => {
+    const d = datosDe(p), D = diamDe(d);
+    const prm = { Q, D, L: nv(d.L), eps: nv(d.eps), K: accesorios(d, c.ctxDe(p)).total, rho: nv(d.rho), mu: nv(d.mu), dz: vacia(d.z) ? 0 : nv(d.z) };
+    if (![prm.Q, prm.D, prm.L, prm.eps, prm.K, prm.rho, prm.mu, prm.dz].every(isFinite) || !(prm.D > 0 && prm.rho > 0 && prm.mu > 0 && prm.L >= 0)) { ok = false; notas.push(`Revisa los datos de «${p.n}» (diámetro, longitud, ρ, μ).`); return; }
+    const r = Motor.calcular(prm); hL += r.hL; dz += r.dz; V.set(p.id, r.V);
+  });
+  if (!ok) return { Qh, rho, Hreq: null, notas };
+  const gam = rho * GR;
+  let hp = 0;
+  if (c.pin != null && c.pout != null) hp = (c.pout - c.pin) * 101325 / gam;
+  else notas.push('Falta la presión de un extremo del tramo: se tomó ΔP/γ = 0 (escríbela en la corriente, o conecta un tanque).');
+  const v1 = c.v0in ? 0 : (V.get(c.tuboIn && c.tuboIn.id) || 0), v2 = c.v0out ? 0 : (V.get(c.tuboOut && c.tuboOut.id) || 0);
+  const hv = (v2 * v2 - v1 * v1) / (2 * GR);
+  return { Qh, rho, gam, hp, dz, hv, hL, Hreq: hp + dz + hv + hL, notas };
+}
+/* reparte la carga que falta entre las bombas del tramo que no tienen dato propio */
+function resolverBombas(c) {
+  const rq = reqTramo(c), res = new Map(); let rem = rq && rq.Hreq != null ? rq.Hreq : null; const libres = [];
+  c.bombasTramo.forEach(p => {
+    const bm = bombaDe(p), s = bm.sent === 'retira' ? -1 : 1, eta = etaDe(bm), r = { id: p.id, s, eta, mag: null, src: null, Pf: null, Pe: null };
+    if (lleno(bm.hA)) { r.mag = nv(bm.hA); r.src = 'dato'; }
+    else if (lleno(bm.P) && rq && rq.Qh > 0 && rq.rho > 0) { const W = nv(bm.P) * 1000 / 3600, Pf = s > 0 ? W * eta : W / eta; r.mag = Pf / (rq.rho * GR * rq.Qh / 3600); r.src = 'potencia'; }
+    if (r.mag != null) { if (rem != null) rem -= s * r.mag; } else libres.push(r);
+    res.set(p.id, r);
+  });
+  libres.forEach(r => { if (rem != null) { r.mag = r.s * rem / libres.length; r.src = 'calculado'; } });
+  res.forEach(r => { if (r.mag != null && rq && rq.Qh > 0 && rq.rho > 0) { r.Pf = rq.rho * GR * (rq.Qh / 3600) * r.mag; r.Pe = r.s > 0 ? r.Pf / r.eta : r.Pf * r.eta; } });
+  return { res, rq };
+}
+/* resultado de una bomba (m, W); sin tubería solo conoce lo que el usuario escribió */
+function resultadoBomba(b, c) {
+  const bm = bombaDe(b);
+  if (!c || !c.host) return { id: b.id, s: bm.sent === 'retira' ? -1 : 1, eta: etaDe(bm), mag: lleno(bm.hA) ? nv(bm.hA) : null, src: lleno(bm.hA) ? 'dato' : null, Pf: null, Pe: null, rq: null };
+  const { res, rq } = resolverBombas(c), r = res.get(b.id) || { id: b.id, s: 1, eta: etaDe(bm), mag: null, src: null, Pf: null, Pe: null };
+  return { ...r, rq };
+}
+const kJhDe = W => W * 3.6;
+function etiquetasBomba(b, c) {
+  const bm = bombaDe(b), v = bm.ver; if (!(v.hA || v.Pf || v.Pe || v.eta)) return [];
+  const r = resultadoBomba(b, c), ag = r.s > 0, uW = unidadW(bm, c), l = [];
+  if (v.hA) l.push(`${ag ? 'hA' : 'hR'} ${r.mag == null ? '?' : f5(aUH(r.mag, bm.uH))} ${bm.uH}`);
+  if (v.Pf) l.push(`${ag ? 'Potencia al fluido' : 'Potencia retirada'} ${r.Pf == null ? '?' : f5(aW(kJhDe(r.Pf), uW, c))} ${uW}`);
+  if (v.Pe) l.push(`${ag ? 'Potencia de entrada' : 'Potencia en el eje'} ${r.Pe == null ? '?' : f5(aW(kJhDe(r.Pe), uW, c))} ${uW}`);
+  if (v.eta) l.push(`η ${f5(r.eta * 100)} %`);
+  return l;
+}
+/* texto corto para la lista de accesorios de la tubería */
+function bombaTxt(b, c) { const r = resultadoBomba(b, c), bm = bombaDe(b); return r.mag == null ? 'bomba · sin hA todavía' : `bomba · ${r.s > 0 ? 'hA' : 'hR'} = ${f5(aUH(r.mag, bm.uH))} ${bm.uH}`; }
+function htmlResBomba(b, c) {
+  const r = resultadoBomba(b, c), bm = bombaDe(b), ag = r.s > 0, uW = unidadW(bm, c), rq = r.rq;
+  if (!c || !c.host) return '<div class="info">Engancha la bomba a una tubería (arrástrala sobre el tubo) para que calcule hA con la ecuación de energía. Mientras tanto puedes escribir hA, el rendimiento y la potencia.</div>';
+  const fila = (a, v) => `<tr><td>${a}</td><td><b>${v}</b></td></tr>`, W = v => v == null ? '?' : f5(aW(kJhDe(v), uW, c)) + ' ' + uW;
+  const eq = rq && rq.Hreq != null ? fila('Presión ΔP/γ', f5(rq.hp) + ' m') + fila('Elevación Σ Δz', f5(rq.dz) + ' m') + fila('Velocidad Δ(v²/2g)', f5(rq.hv) + ' m') + fila('Pérdidas Σ hL (fricción + accesorios)', f5(rq.hL) + ' m') + fila('Carga que necesita el tramo', f5(rq.Hreq) + ' m') : '';
+  const origen = { dato: 'escrito por ti', potencia: 'calculado desde la potencia', calculado: 'calculado con la ecuación de energía' }[r.src] || '';
+  const neg = r.mag != null && r.mag < 0;
+  return `<table>${rq && rq.Qh ? fila('Caudal', f5(rq.Qh) + ' m³/h') : ''}${rq && rq.rho ? fila('Densidad ρ · peso específico γ', f5(rq.rho) + ' kg/m³ · ' + f5(rq.rho * GR) + ' N/m³') : ''}${eq}${fila(ag ? 'Carga añadida hA' : 'Carga retirada hR', (r.mag == null ? '?' : f5(aUH(r.mag, bm.uH)) + ' ' + bm.uH) + (origen ? ` <small>(${origen})</small>` : ''))}${fila('Rendimiento η', f5(r.eta * 100) + ' %')}${fila(ag ? 'Potencia entregada al fluido (γ·Q·hA)' : 'Potencia retirada del fluido (γ·Q·hR)', W(r.Pf))}${fila(ag ? 'Potencia de entrada (eje) = potencia al fluido / η' : 'Potencia en el eje = potencia del fluido · η', W(r.Pe))}</table>${neg ? '<div class="mal">La carga resulta negativa: con este sentido la bomba no hace falta (el fluido ya trae energía de sobra). Cambia a «Salida de energía» si quieres que la retire.</div>' : ''}${(rq && rq.notas || []).map(n => `<small>${esc(n)}</small>`).join('<br>')}${c.bombasTramo.length > 1 ? '<small>Hay varias bombas en el tramo: la carga que falta se reparte en partes iguales entre las que no tienen dato propio.</small>' : ''}`;
+}
+function formularioBomba(b, c) {
+  const bm = bombaDe(b), r = resultadoBomba(b, c), ag = r.s > 0, uW = unidadW(bm, c), ph = placeBomba(b, c);
+  const sel = (k, lista, u) => `<select data-bu="${k}" style="width:92px">${lista.map(x => `<option${x === u ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
+  return `<div class="card" id="bm"><h3>Energía de la bomba</h3>
+    <div class="fila"><button class="btn${ag ? ' on' : ''}" data-bs="agrega">⬆ Entrada de energía (bomba)</button><button class="btn${ag ? '' : ' on'}" data-bs="retira">⬇ Salida de energía (turbina)</button></div>
+    <label class="campo">Rendimiento η (%)<input data-bf="eta" inputmode="decimal" value="${esc(bm.eta)}" placeholder="70"></label>
+    <label class="campo">${ag ? 'Carga añadida hA' : 'Carga retirada hR'}<span style="white-space:nowrap"><input data-bf="hA" inputmode="decimal" value="${lleno(bm.hA) ? f5(aUH(nv(bm.hA), bm.uH)) : ''}" placeholder="${ph.hA}" style="width:100px"> ${sel('H', ['m', 'ft'], bm.uH)}</span></label>
+    <label class="campo">${ag ? 'Potencia de entrada (eje)' : 'Potencia en el eje (salida)'}<span style="white-space:nowrap"><input data-bf="P" inputmode="decimal" value="${lleno(bm.P) ? f5(aW(nv(bm.P), uW, c)) : ''}" placeholder="${ph.P}" style="width:100px"> ${sel('P', unidadesW(c), uW)}</span></label>
+    <small>Escribe hA o la potencia: lo que dejes vacío se calcula (rendimiento por defecto 70 %).</small>
+    <h3 style="margin-top:12px">Mostrar en el diagrama</h3>
+    <table>${[['hA', ag ? 'Carga añadida hA' : 'Carga retirada hR'], ['Pf', ag ? 'Potencia entregada al fluido' : 'Potencia retirada del fluido'], ['Pe', ag ? 'Potencia de entrada (eje)' : 'Potencia en el eje'], ['eta', 'Rendimiento η']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-bv="${k}"${bm.ver[k] ? ' checked' : ''}> ${n}</label></td></tr>`).join('')}</table>
+    <button class="btn" data-bm-todas="1">Aplicar a todas las bombas</button>
+    <div id="bm-res" style="margin-top:10px">${htmlResBomba(b, c)}</div></div>`;
+}
+function placeBomba(b, c) {
+  const r = resultadoBomba(b, c), bm = bombaDe(b), uW = unidadW(bm, c);
+  return { hA: r.mag != null && r.src !== 'dato' ? String(f5(aUH(r.mag, bm.uH))) : 'se calcula', P: r.Pe != null && r.src !== 'potencia' ? String(f5(aW(kJhDe(r.Pe), uW, c))) : 'se calcula' };
+}
+function enlazarBomba(root, b, guardar, c) {
+  const box = root.querySelector('#bm'); if (!box) return;
+  const bm = bombaDe(b), redib = () => { if (c && c.redibujar) c.redibujar(); };
+  const refrescar = () => {
+    box.querySelector('#bm-res').innerHTML = htmlResBomba(b, c);
+    const ph = placeBomba(b, c); box.querySelector('[data-bf=hA]').placeholder = ph.hA; box.querySelector('[data-bf=P]').placeholder = ph.P;
+  };
+  const rehacer = () => { box.outerHTML = formularioBomba(b, c); enlazarBomba(root, b, guardar, c); };
+  box.addEventListener('input', e => {
+    const k = e.target.dataset.bf; if (!k) return;
+    const v = e.target.value, ok = lleno(v);
+    if (k === 'eta') bm.eta = v;
+    if (k === 'hA') { bm.hA = ok ? String(deUH(nv(v), bm.uH)) : ''; if (ok) { bm.P = ''; box.querySelector('[data-bf=P]').value = ''; } }
+    if (k === 'P') { bm.P = ok ? String(deW(nv(v), unidadW(bm, c), c)) : ''; if (ok) { bm.hA = ''; box.querySelector('[data-bf=hA]').value = ''; } }
+    guardar(); refrescar(); redib();
+  });
+  box.addEventListener('click', e => {
+    const t = e.target.closest('[data-bs],[data-bm-todas]'); if (!t) return;
+    if (t.dataset.bs) { bm.sent = t.dataset.bs; guardar(); rehacer(); return redib(); }
+    (c && c.bombas ? c.bombas() : []).forEach(o => { if (o === b) return; const ob = bombaDe(o); ob.ver = { ...bm.ver }; ob.uH = bm.uH; if (bm.uP) ob.uP = bm.uP; });
+    guardar(); redib();
+  });
+  box.addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.bv) { bm.ver = { ...bm.ver, [t.dataset.bv]: t.checked }; guardar(); return redib(); }
+    if (t.dataset.bu === 'H') { const u0 = bm.uH, u1 = t.value; if (lleno(bm.hA)) bm.hA = String(deUH(aUH(nv(bm.hA), u0), u1)); bm.uH = u1; guardar(); rehacer(); return redib(); }
+    if (t.dataset.bu === 'P') { const u0 = unidadW(bm, c), u1 = t.value; if (lleno(bm.P)) bm.P = String(deW(aW(nv(bm.P), u0, c), u1, c)); bm.uP = u1; guardar(); rehacer(); return redib(); }
+  });
+}
+window.Tuberias = { formularioBomba, enlazarBomba, etiquetasBomba, bombaTxt, resultadoBomba, rotulo, nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
 })();

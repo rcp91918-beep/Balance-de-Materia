@@ -224,7 +224,8 @@ function nombreNuevo(nom) {
   let m = 0; D.bloques.forEach(z => { const r = re.exec(z.n || ''); if (r && +r[1] > m) m = +r[1]; });
   return fmtNombre(nom, m + 1);
 }
-const esAcc = n => (['valv', 'codo'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n)) && !esCodoE(n);
+const esBomba = n => catEq[n] === 'bomb';
+const esAcc = n => (['valv', 'codo', 'bomb'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n)) && !esCodoE(n);
 const tuboB = b => !!(b.eq && esTubo(b.eq));
 /* medio ancho y medio alto del bloque en pantalla: el tubo es largo y delgado */
 const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : tanqueB(b) ? [tqW(b), tqH(b)] : [28, 28];
@@ -291,7 +292,7 @@ const accDe = t => D.bloques.filter(a => {
   const o = bl(a.en === t.id ? a.en2 : a.en); if (!o || !window.Tuberias) return a.en === t.id;
   const dm = z => { const v = Tuberias.diametro(z); return isFinite(v) ? v : 1e9; }, d1 = dm(t), d2 = dm(o);
   return d1 < d2 - 1e-9 || (Math.abs(d1 - d2) <= 1e-9 && a.en === t.id);
-}).map(a => ({ n: a.n, eq: a.eq })).concat(accTanques(t));
+}).map(a => ({ id: a.id, n: a.n, eq: a.eq, bomba: esBomba(a.eq) })).concat(accTanques(t));
 /* tanques unidos por una corriente al tramo: sale del tanque = conexión del fondo; llega al tanque = salida (K = 1) */
 function accTanques(t) {
   const rp = repTramo(t.id), dentro = id => !!id && repTramo(id) === rp, r = [];
@@ -310,8 +311,33 @@ function flujoTramo(t, simula = true) {
   const i = D.corr.findIndex(c => dentro(c.a) && !dentro(c.de));
   return i < 0 || !R[i] || !isFinite(R[i].F) ? null : R[i].F / 1000;
 }
+/* presión absoluta (atm) del tanque, o null si no está escrita */
+function tqAtm(t) {
+  const q = tqDatos(t); if (q.mp === 'atm') return 1;
+  const v = parseFloat(String(q.P).replace(',', '.')); if (!isFinite(v)) return null;
+  return (v * FPA[q.uP] + (q.tp === 'man' ? 101325 : 0)) / 101325;
+}
+/* datos que necesita la bomba para la ecuación de energía de su tramo (los extremos del tramo: tanque o corriente) */
+function ctxBomba(b) {
+  const host = b.en ? bl(b.en) : null;
+  const c = { host: null, tubos: [], bombasTramo: [], ctxDe: p => ctxTubo(p), bombas: () => D.bloques.filter(a => a.eq && esBomba(a.eq)),
+    unidadesW: () => unidades('Q'), convW: (v, u, i) => conv(v, 'Q', u, i), redibujar: () => lienzo() };
+  if (!host || !tuboB(host)) { c.bombasTramo = [b]; return c; }
+  c.host = host;
+  const rp = repTramo(host.id), dentro = id => !!id && repTramo(id) === rp;
+  c.tubos = [...grupoUnido(host)].filter(tuboB);
+  c.bombasTramo = D.bloques.filter(a => a.eq && esBomba(a.eq) && a.en && dentro(a.en));
+  const cIn = D.corr.find(s => dentro(s.a) && !dentro(s.de)), cOut = D.corr.find(s => dentro(s.de) && !dentro(s.a));
+  const pCor = s => vacio(s.p) || !isFinite(num(s.p)) ? null : num(s.p);
+  const tIn = cIn && tanqueB(bl(cIn.de)), tOut = cOut && tanqueB(bl(cOut.a));
+  c.pin = cIn ? (tIn ? tqAtm(bl(cIn.de)) : pCor(cIn)) : null;
+  c.pout = cOut ? (tOut ? tqAtm(bl(cOut.a)) : pCor(cOut)) : null;
+  c.v0in = !!tIn; c.v0out = !!tOut;
+  c.tuboIn = cIn && tuboB(bl(cIn.a)) ? bl(cIn.a) : host; c.tuboOut = cOut && tuboB(bl(cOut.de)) ? bl(cOut.de) : host;
+  return c;
+}
 const ctxTubo = t => ({
-  accs: () => accDe(t), tubos: () => D.bloques.filter(tuboB), caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
+  accs: () => accDe(t), tubos: () => D.bloques.filter(tuboB), bombaTxt: id => { const a = bl(id); return a && window.Tuberias ? Tuberias.bombaTxt(a, ctxBomba(a)) : ''; }, caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
   unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), unidadesP: () => unidades('p'), convP: (v, u, i) => conv(v, 'p', u, i), redibujar: () => lienzo()
 });
 /* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
@@ -587,6 +613,7 @@ function resolver() {
   D.bloques.forEach(b => {
     if (b.en || tanqueB(b)) return;
     const l = D.corr.map((s, i) => [s.a === b.id ? 1 : s.de === b.id ? -1 : 0, i]).filter(o => o[0]);
+    if (!l.length && !(D.ener || []).some(e => e.b === b.id)) return; /* equipo suelto, sin ninguna conexión: no participa en el balance */
     if (!l.some(o => o[0] > 0) || !l.some(o => o[0] < 0)) throw new Error(b.n + ' necesita al menos una entrada y una salida.');
     const bal = f => q => l.reduce((t, [sg, i]) => t + sg * S[i].F(q) * f(i, q), 0);
     const mias = reacs.filter(r => !b.reac || b.reac.includes(r.n)), par = dos.get(b.id);
@@ -1094,8 +1121,8 @@ function lienzo() {
       const rot = b.rot || 0;
       tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${rot})"><g transform="scale(.8)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g><line class="ic" x1="0" y1="-23" x2="0" y2="-31"/><circle class="tasa rot" data-hr="1" cx="0" cy="-36" r="6"/></g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="52">${esc(b.n)}</text>`, -80, 36, 160, 22)}</g>`;
     } else if (b.en) {
-      const t = bl(b.en), ta = t ? (t.ang || 0) : 0;
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${ta}) scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>`, -80, 30, 160, 22)}</g>`;
+      const t = bl(b.en), ta = t ? (t.ang || 0) : 0, lb = b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.etiquetasBomba(b, ctxBomba(b)) : [];
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${ta}) scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>` + lb.map((z, k) => `<text text-anchor="middle" y="${46 + 19 * (k + 1)}">${esc(z)}</text>`).join(''), -110, 30, 220, 22 + 19 * lb.length)}</g>`;
     } else if (tanqueB(b)) {
       const nl = tqLineas(b).length;
       minX = Math.min(minX, x - tqW(b) - 90); maxX = Math.max(maxX, x + tqW(b) + 90); minY = Math.min(minY, y - tqH(b) - 75 - 19 * nl); maxY = Math.max(maxY, y + tqH(b) + 35);
@@ -1144,6 +1171,7 @@ function mensajes() {
   D.bloques.forEach(b => {
     if (b.en || intermedia(b)) return; /* accesorios, codos y tuberías intermedias no llevan corrientes */
     const mio = id => id === b.id || (tuboB(b) && !!id && repTramo(id) === b.id);
+    if (!b.tren && !D.corr.some(c => mio(c.a) || mio(c.de)) && !D.ener.some(e => e.b === b.id)) return; /* equipo suelto: se ignora */
     if (!D.corr.some(c => mio(c.a))) m.push(`${b.n}: requiere una corriente de entrada`);
     if (!D.corr.some(c => mio(c.de))) m.push(`${b.n}: requiere una corriente de salida`);
   });
@@ -1238,15 +1266,15 @@ function hojaEfecto(b, nota = '', bien = false) {
 }
 function hojaBloque(b, nota = '', bien = false) {
   if (b.tren) return hojaEfecto(b, nota, bien);
-  if (b.en) { const t = bl(b.en); hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="ok">${b.en2 ? `Codo que une las tuberías «${esc(t ? t.n : '')}» y «${esc(bl(b.en2) ? bl(b.en2).n : '')}». Si lo arrastras, se suelta; las dos tuberías se mueven juntas.` : (b.ext ? 'Codo en la punta de' : 'Enganchado a') + ' la tubería «' + esc(t ? t.n : '') + '». ' + (b.ext ? 'Arrástralo a la otra punta, o gíralo con el círculo de arriba o con los botones.' : 'Arrástralo a la izquierda o a la derecha sobre el tubo; si lo sacas del tubo, se suelta.')}</div>${b.ext && !b.en2 ? '<div class="fila"><button class="btn" data-d="rotAcc" data-o="-45">↺ 45°</button><button class="btn" data-d="rotAcc" data-o="45">↻ 45°</button><button class="btn" data-d="rotAcc" data-o="90">↻ 90°</button><button class="btn" data-d="rotAcc" data-o="180">Voltear</button></div>' : ''}<button class="btn" data-d="soltarAcc">Soltar del tubo</button> <button class="btn" data-d="cerrar">Cerrar</button>`); $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); } }; $('#hoja').dataset.b = b.id; return; }
+  if (b.en) { const t = bl(b.en); hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="ok">${b.en2 ? `Codo que une las tuberías «${esc(t ? t.n : '')}» y «${esc(bl(b.en2) ? bl(b.en2).n : '')}». Si lo arrastras, se suelta; las dos tuberías se mueven juntas.` : (b.ext ? 'Codo en la punta de' : 'Enganchado a') + ' la tubería «' + esc(t ? t.n : '') + '». ' + (b.ext ? 'Arrástralo a la otra punta, o gíralo con el círculo de arriba o con los botones.' : 'Arrástralo a la izquierda o a la derecha sobre el tubo; si lo sacas del tubo, se suelta.')}</div>${b.ext && !b.en2 ? '<div class="fila"><button class="btn" data-d="rotAcc" data-o="-45">↺ 45°</button><button class="btn" data-d="rotAcc" data-o="45">↻ 45°</button><button class="btn" data-d="rotAcc" data-o="90">↻ 90°</button><button class="btn" data-d="rotAcc" data-o="180">Voltear</button></div>' : ''}${b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.formularioBomba(b, ctxBomba(b)) : ''}<button class="btn" data-d="soltarAcc">Soltar del tubo</button> <button class="btn" data-d="cerrar">Cerrar</button>`); $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); lienzo(); } }; if (b.eq && esBomba(b.eq) && window.Tuberias) Tuberias.enlazarBomba($('#hoja'), b, guardar, ctxBomba(b)); $('#hoja').dataset.b = b.id; return; }
   const columna = (k, titulo) => {
     const mio = k === 'ent' ? 'a' : 'de', otro = k === 'ent' ? 'de' : 'a';
     const libres = D.corr.filter(c => !c[mio] && c[otro] !== b.id);
     return `<div class="col"><h3>${titulo}</h3>${D.corr.map((c, i) => c[mio] === b.id ? `<div class="item"><button class="nombre" data-d="corr" data-o="${i}">${esc(c.n)}</button><button class="x" data-d="soltar" data-o="${k}:${i}" title="Desconectar">×</button></div>` : '').join('')}
     <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
-  const falta = tanqueB(b) ? '' : !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
-  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
+  const falta = tanqueB(b) || (!D.corr.some(c => c.a === b.id || c.de === b.id) && !D.ener.some(e => e.b === b.id)) ? '' : !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
+  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}${b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.formularioBomba(b, ctxBomba(b)) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
   ${salidasReactor(b)}
@@ -1264,6 +1292,7 @@ function hojaBloque(b, nota = '', bien = false) {
   };
   $('#hoja').dataset.b = b.id;
   if (b.eq && esTubo(b.eq) && window.Tuberias) Tuberias.enlazar($('#hoja'), b, guardar, ctxTubo(b));
+  if (b.eq && esBomba(b.eq) && window.Tuberias) Tuberias.enlazarBomba($('#hoja'), b, guardar, ctxBomba(b));
   if (b.eq && esTanque(b.eq)) enlazaTanque(b);
 }
 /* conecta una corriente existente al bloque o crea una nueva con ese nombre */
