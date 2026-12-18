@@ -63,13 +63,23 @@ const PAL = {
     pr('De tornillo', 'M-13-6H13V6H-13ZM-13 0H13M-9-6L-6 6M-3-6L0 6M3-6L6 6', 'Bomba de tornillo'),
     pr('Sumergible', 'M-5-2H5V8H-5ZM-7 8H7V13H-7ZM0-2V-13H12', 'Bomba sumergible')]
 };
+/* equipos de la paleta que no son bloques base: se colocan como bloque con su icono y nombre */
+const EQ = {}, catEq = {};
+CATS.slice(1).forEach(([c]) => PAL[c].forEach(it => { if (!it.t) { EQ[it.n] = it; catEq[it.n] = c; } }));
+const tipoEq = n => n === 'Divisor' ? 'sep' : n === 'Mezclador estático' ? 'mez' : ({ reac: 'rea', sepa: 'sep' })[catEq[n]] || 'bal';
+const esTubo = n => catEq[n] === 'tubo';
+const iconoBloque = b => {
+  const it = b.eq && EQ[b.eq]; if (!it) return `<path class="ic" d="${TIPOS[b.t][1]}"/>`;
+  const vb = it.vb || '-16 -16 32 32', [vx, vy, vw, vh] = vb.split(' ');
+  return `<svg x="${vx}" y="${vy}" width="${vw}" height="${vh}" viewBox="${vb}" style="overflow:visible">${it.svg}</svg>`;
+};
 let nEf = 3, pCat = (() => { try { return localStorage.getItem('ent_pcat'); } catch (e) { return null; } })();
 if (!CATS.some(c => c[0] === pCat)) pCat = 'todo';
 const nomItem = it => it.t ? (it.t === 'tren' ? 'Evap. de efectos' : TIPOS[it.t][0]) : it.n;
 const itemBtn = it => {
   if (it.t === 'tren') return `<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos">${[1, 2, 3].map(k => `<option value="${k}"${k === nEf ? ' selected' : ''}>${k} ef.</option>`).join('')}</select></div>`;
   if (it.t) return `<button data-p="${it.t}">${icono(it.t)}<small>${TIPOS[it.t][0]}</small></button>`;
-  return `<button class="pr" data-q="${esc(it.n)}" title="${esc(it.info || '')}"><svg viewBox="${it.vb || '-16 -16 32 32'}" width="${it.w || 30}" height="${it.h || 30}">${it.svg}</svg><small>${esc(it.n)}</small></button>`;
+  return `<button class="pr" data-p="eq:${esc(it.n)}" title="${esc(it.info || '')}"><svg viewBox="${it.vb || '-16 -16 32 32'}" width="${it.w || 30}" height="${it.h || 30}">${it.svg}</svg><small>${esc(it.n)}</small></button>`;
 };
 function renderPal() {
   const bus = ($('#pbus').value || '').trim().toLowerCase();
@@ -748,7 +758,7 @@ function lienzo() {
     minX = Math.min(minX, x - 100); maxX = Math.max(maxX, x + 200); minY = Math.min(minY, y - 40 - (h && b.tren ? 19 * (datos.length + 1) : 0)); maxY = Math.max(maxY, y + 50 + (h && b.tren ? 0 : 19 * datos.length));
     const nl = datos.length + 1, top = -42 - 19 * (nl - 1);
     const juntos = h && b.tren ? etiqueta(b, `<text class="nom" text-anchor="middle" x="0" y="${top}">${esc(b.n)}</text>${datos.map((t, k) => `<text text-anchor="middle" x="0" y="${top + 19 * (k + 1)}">${esc(t)}</text>`).join('')}`, -90, top - 18, 180, 19 * nl + 12) : '';
-    tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/><path class="ic" d="${TIPOS[b.t][1]}"/>${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
+    tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
   if (D.trenes.length && ancho() && !$('#diag').classList.contains('sinpal')) maxX += (maxX - minX) * .2;
@@ -880,7 +890,7 @@ function hojaBloque(b, nota = '', bien = false) {
     <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
   const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
-  hoja(`<h2>${TIPOS[b.t][0]}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
+  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
   ${salidasReactor(b)}
@@ -897,6 +907,7 @@ function hojaBloque(b, nota = '', bien = false) {
     guardar();
   };
   $('#hoja').dataset.b = b.id;
+  if (b.eq && esTubo(b.eq) && window.Tuberias) Tuberias.enlazar($('#hoja'), b, guardar);
 }
 /* conecta una corriente existente al bloque o crea una nueva con ese nombre */
 function asignar(b, k, nombre) {
@@ -1278,13 +1289,13 @@ $('#pal').addEventListener('change', e => { if (e.target.id === 'nefectos') nEf 
 document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="mis">Mis simulaciones</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const ETQ = { tablas: 'Tablas de vapor', psat: 'Ec. de Antoine', balance: 'Cálculo de Entalpías', fav: 'Favoritos' };
-const navOrig = ['tablas', 'psat', 'balance', 'fav'].map(v => document.querySelector(`nav button[data-v="${v}"]`)).filter(Boolean);
+const navOrig = ['tablas', 'psat', 'balance'].map(v => document.querySelector(`nav button[data-v="${v}"]`)).filter(Boolean);
 /* Tablas y Psat/Tsat despliegan subbotones; otro clic los esconde */
 $('#ext').innerHTML = navOrig.map((b, i) => {
   const l = window.App && App.lista(b.dataset.v);
   if (!l) return `<button class="pill ext" data-x="${i}">${ETQ[b.dataset.v] || b.textContent}</button>`;
   return `<button class="pill ext" data-x="${i}" aria-expanded="false">${ETQ[b.dataset.v] || b.textContent}<span class="flecha">▸</span></button><div class="subm" hidden>${l.map(([id, t]) => `<button class="pill ext subop" data-x="${i}" data-id="${esc(id)}">${esc(t)}</button>`).join('')}</div>`;
-}).join('');
+}).join('') + '<button class="pill" data-d="tubmodal">Tuberías</button>';
 const enLienzo = e => new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse());
 const punto = e => { const p = enLienzo(e); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; colocar(e, b, true, true); return true; }
@@ -1361,6 +1372,7 @@ addEventListener('pointerup', e => {
       let k = 1; while (D.ener.some(z => z.n === 'Q' + k)) k++;
       D.ener.push({ n: 'Q' + k, b: 0, px: x, py: y, Q: '' }); conectarE(D.ener[D.ener.length - 1], x, y);
     } else if (a.tipo === 'tren') crearTren(+$('#nefectos').value, movio ? [x, y] : null);
+    else if (a.tipo.startsWith('eq:')) { const nom = a.tipo.slice(3); if (EQ[nom]) D.bloques.push({ id: D.id++, n: `${nom} ${D.id - 1}`, t: tipoEq(nom), eq: nom, x, y }); }
     else D.bloques.push({ id: D.id++, n: `${TIPOS[a.tipo][0]} ${D.id - 1}`, t: a.tipo, x, y });
     return cambio();
   }
@@ -1399,6 +1411,7 @@ const clic = e => {
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
   if (d === 'tecla') return tecla(v);
+  if (d === 'tubmodal') { $('#side').classList.remove('ab'); if (window.Tuberias) Tuberias.abrir(); return; }
   if (d === 'todotren') { D.corr.forEach(c => { if (c.tren) c.ver = { ...TODO }; }); guardar(); const e = simular(); cerrar(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); }
   if (d === 'simtren') { const s = D.corr[$('#hoja').dataset.s], e = simular(); hojaCorriente(s); if (e) $('#evres').innerHTML = `<div class="mal">${esc(e)}</div>`; }
   if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else if (invalido()) hoja('<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>'); else aviso('Simulado'); }
@@ -1425,7 +1438,7 @@ const clic = e => {
   if (d === 'norm') normalizar();
   if (d === 'todas') { const v = D.corr[$('#hoja').dataset.s].ver || { F: true }; D.corr.forEach(c => c.ver = { ...v }); guardar(); pintar(); }
   if (d === 'borrar' || d === 'unir') { modo = modo === d ? '' : d; origen = 0; pintar(); }
-  if (d === 'tipo') { if (b.n === `${TIPOS[b.t][0]} ${b.id}`) b.n = `${TIPOS[v][0]} ${b.id}`; b.t = v; R = null; hojaBloque(b); }
+  if (d === 'tipo') { delete b.eq; if (b.n === `${TIPOS[b.t][0]} ${b.id}`) b.n = `${TIPOS[v][0]} ${b.id}`; b.t = v; R = null; hojaBloque(b); }
   if (d === 'corr') hojaCorriente(D.corr[v]);
   if (d === 'desc') { const s = D.corr[$('#hoja').dataset.s]; snap(); s.k = s.de && !s.a ? 'sal' : 'ent'; s.de = s.a = 0; R = null; cerrar(); }
   if (d === 'ws') hojaCorriente(D.corr[$('#hoja').dataset.s], v);
@@ -1584,8 +1597,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 4.1</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 4.1</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 4.2</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 4.2</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };

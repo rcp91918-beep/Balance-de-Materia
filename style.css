@@ -495,8 +495,6 @@ g[data-e] text.tm,g[data-e] text.tn,#lz .tq{fill:#e8590c!important}
 #pitems button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;height:100%;padding:6px 2px;border-radius:12px}
 #pitems small{font-size:10.5px;line-height:1.15;text-align:center}
 #pitems svg{width:auto;max-width:100%}
-#pitems .pr{opacity:.62}
-#pitems .pr::after{content:"pronto";position:absolute;top:2px;right:4px;font-size:8px;color:var(--suave)}
 .ptit{grid-column:1/-1;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--suave);margin:6px 2px 0;padding-top:4px;border-top:1px solid var(--borde)}
 .ptit:first-child{border-top:0;margin-top:0}
 .pvac{grid-column:1/-1;font-size:12px;color:var(--suave);padding:6px}

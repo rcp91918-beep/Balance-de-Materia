@@ -1,9 +1,10 @@
 /* ============================================================
    tuberias.js · Módulo Tuberías para TermoBalance 4.1
    - Autocontenido: datos + motor + UI + hooks.
-   - Detecta los botones "pronto" de la categoría Tuberías y los
-     activa automáticamente al hacer clic (abre un modal).
-   - No requiere tocar app.js, datos.js, diagrama.js ni style.css.
+   - Las tuberías de la paleta se arrastran al área de trabajo como cualquier
+     bloque; sus opciones aparecen al abrir el bloque (diagrama.js llama a
+     Tuberias.formulario / Tuberias.enlazar). Tuberias.abrir() abre la
+     calculadora suelta (botón Tuberías del menú).
    Uso: <script src="tuberias.js?v=4.1"></script>
    API: Tuberias.abrir()  ·  Tuberias.abrir('Cobre tipo K')
         Tuberias.motor.calcular({...})
@@ -310,7 +311,6 @@ function abrirModal(tablaInicial) {
   });
 }
 
-/* ---------- 4. HOOK A LA PALETA ---------- */
 const MATCH = [
   ['cédula 40', 'Acero comercial Cédula 40'],
   ['cédula 80', 'Acero comercial Cédula 80'],
@@ -327,41 +327,46 @@ const MATCH = [
   ['concreto', 'Concreto']
 ];
 
-function hookPaleta() {
-  if (!document.body) return;
-  document.querySelectorAll('button').forEach(btn => {
-    if (btn.dataset.tubHook) return;
-    const txt = (btn.textContent || '').toLowerCase();
-    const m = MATCH.find(([k]) => txt.includes(k));
-    if (!m) return;
-    btn.dataset.tubHook = '1';
-    btn.disabled = false;
-    btn.style.pointerEvents = 'auto';
-    btn.style.opacity = '1';
-    /* Oculta el badge "pronto" si existe */
-    btn.querySelectorAll('*').forEach(el => {
-      if (el.children.length === 0 && el.textContent.trim().toLowerCase() === 'pronto') {
-        el.style.display = 'none';
-      }
-    });
-    /* Intercepta el clic en fase de captura: gana a cualquier listener previo */
-    btn.addEventListener('click', e => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      abrirModal(m[1]);
-    }, true);
+/* ---------- 4. OPCIONES DE LA TUBERÍA EN LA HOJA DEL BLOQUE ---------- */
+const nv = v => Number(String(v).replace(',', '.'));
+const tablaDe = nombre => { const m = MATCH.find(([k]) => String(nombre).toLowerCase().includes(k)); return m ? m[1] : 'Acero comercial Cédula 40'; };
+const opt = (arr, sel) => arr.map(([v, tx]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${tx}</option>`).join('');
+/* HTML con las opciones; los datos se guardan en el propio bloque (b.tub) */
+function formulario(b) {
+  const tabla = tablaDe(b.eq), d = b.tub = Object.assign({ tabla, tam: 0, L: '10', Q: '5', eps: T[tabla].eps, K: '0', rho: '998', mu: '0.00102', Di: '' }, b.tub || {});
+  if (!T[d.tabla]) d.tabla = tabla;
+  const campo = (k, tx, ph = '') => `<label class="campo">${tx}<input data-tf="${k}" inputmode="decimal" value="${d[k]}" placeholder="${ph}"></label>`;
+  return `<div class="card" id="tf"><h3>Opciones de la tubería</h3>
+    <label class="campo">Material<select data-tf="tabla">${opt(Object.keys(T).map(k => [k, k]), d.tabla)}</select></label>
+    <label class="campo">Tamaño<select data-tf="tam">${opt(T[d.tabla].etq.map((e, i) => [i, e]), d.tam)}</select></label>
+    ${campo('Di', 'Diámetro interior (mm), opcional', 'el de la tabla')}${campo('L', 'Longitud (m)')}${campo('Q', 'Caudal (m³/h)')}${campo('eps', 'Rugosidad ε (m)')}${campo('K', 'ΣK accesorios')}${campo('rho', 'Densidad ρ (kg/m³)')}${campo('mu', 'Viscosidad μ (Pa·s)')}
+    <button class="btn" data-tf-calc="1">Calcular</button><div id="tf-res"></div></div>`;
+}
+function calcularEn(box, d) {
+  const t = T[d.tabla], f = t.filas[+d.tam], out = box.querySelector('#tf-res');
+  let D = f ? f[t.idIdx] / 1000 : NaN; if (String(d.Di).trim() !== '' && isFinite(nv(d.Di))) D = nv(d.Di) / 1000;
+  const p = { Q: nv(d.Q) / 3600, D, L: nv(d.L), eps: nv(d.eps), K: nv(d.K), rho: nv(d.rho), mu: nv(d.mu) };
+  if (![p.Q, p.D, p.L, p.eps, p.K, p.rho, p.mu].every(isFinite) || !(p.Q > 0 && p.D > 0 && p.rho > 0 && p.mu > 0 && p.L >= 0)) { out.innerHTML = '<div class="mal">Revisa los datos: caudal, diámetro, densidad y viscosidad deben ser mayores que 0.</div>'; return; }
+  const r = Motor.calcular(p), n = v => v.toLocaleString('es', { maximumFractionDigits: 4 });
+  const fila = (a, b) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
+  out.innerHTML = `<table>${fila('Diámetro interior', n(D * 1000) + ' mm')}${fila('Régimen', r.regimen + ' (Re = ' + n(r.Re) + ')')}${fila('Velocidad', n(r.V) + ' m/s')}${fila('f (Darcy)', n(r.f))}${fila('hf fricción', n(r.hf) + ' m')}${fila('hm menores', n(r.hm) + ' m')}${fila('Pérdida total', n(r.hL) + ' m · ΔP = ' + n(r.dP / 1000) + ' kPa')}${fila('Potencia hidráulica', n(r.P_hid) + ' W')}${fila('Potencia en el eje (η = 0.75)', n(r.P_eje) + ' W')}</table>`;
+}
+function enlazar(root, b, guardar) {
+  const box = root.querySelector('#tf'); if (!box) return;
+  const d = b.tub;
+  box.addEventListener('input', e => { const k = e.target.dataset.tf; if (!k || e.target.tagName === 'SELECT') return; d[k] = e.target.value; guardar(); });
+  box.addEventListener('change', e => {
+    const k = e.target.dataset.tf; if (!k) return; d[k] = e.target.value;
+    if (k === 'tabla') {
+      d.tam = 0; d.eps = T[d.tabla].eps;
+      box.querySelector('[data-tf=tam]').innerHTML = opt(T[d.tabla].etq.map((x, i) => [i, x]), 0);
+      box.querySelector('[data-tf=eps]').value = d.eps;
+    }
+    guardar();
   });
+  box.querySelector('[data-tf-calc]').addEventListener('click', () => calcularEn(box, d));
 }
 
-/* ---------- 5. API + INIT ---------- */
-window.Tuberias = { abrir: abrirModal, motor: Motor, datos: T };
-
-function init() { hookPaleta(); }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-else init();
-
-/* Re-engancha cuando la paleta se re-renderice */
-const obs = new MutationObserver(() => hookPaleta());
-if (document.body) obs.observe(document.body, { childList: true, subtree: true });
-else document.addEventListener('DOMContentLoaded', () => obs.observe(document.body, { childList: true, subtree: true }));
+/* ---------- 5. API ---------- */
+window.Tuberias = { abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar };
 })();
