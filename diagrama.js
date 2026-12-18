@@ -86,12 +86,21 @@ const tqTipo = b => b.eq === 'Tanque abierto' ? 'ab' : b.eq === 'Tanque con resp
 const ENTR_TQ = ['Entrada con bordes cuadrados', 'Entrada proyectada', 'Entrada achaflanada', 'Entrada redond. r/D₂ = 0.02', 'Entrada redond. r/D₂ = 0.04', 'Entrada redond. r/D₂ = 0.06', 'Entrada redond. r/D₂ = 0.10'];
 const UP_TQ = ['kPa', 'bar', 'atm', 'psi', 'Pa'];
 const TQ_W = 44, TQ_H = 56;
-const tqDatos = b => (b.tq = Object.assign({ P: '', uP: 'kPa', niv: .6 }, b.tq || {}));
+const tqDatos = b => {
+  const pres = b.eq === 'Tanque presurizado', q = (b.tq = Object.assign({ niv: .6 }, b.tq || {}));
+  if (q.tp === undefined) {
+    if (pres) q.tp = 'man';
+    else { q.tp = 'abs'; if (String(q.P ?? '').trim() === '') { q.P = '1'; q.uP = 'atm'; } }
+  }
+  if (q.P === undefined) q.P = ''; if (!q.uP) q.uP = 'kPa';
+  return q;
+};
+const FPA = { Pa: 1, kPa: 1000, bar: 1e5, atm: 101325, psi: 6894.757 };
 const nomEntr = n => n === 'Entrada con bordes cuadrados' ? 'Bordes cuadrados' : n === 'Entrada proyectada' ? 'Proyectada' : n === 'Entrada achaflanada' ? 'Achaflanada' : 'Redondeada ' + n.replace(/^Entrada redond\. /, '').replace('D₂', 'D');
 const kEntr = n => { const k = window.Tuberias && Tuberias.kAcc(n, 100); return k == null ? '?' : k; };
 function tqLineas(b) {
-  const q = tqDatos(b), k = tqTipo(b);
-  return [k === 'ab' ? 'Abierto a la atmósfera' : k === 'resp' ? 'Con respiradero (P atm)' : `P = ${String(q.P).trim() === '' ? '?' : q.P} ${q.uP} (manométrica)`];
+  const q = tqDatos(b), k = tqTipo(b), pr = String(q.P).trim();
+  return [k === 'ab' ? 'Abierto a la atmósfera' : k === 'resp' ? 'Con respiradero' : 'Cerrado y presurizado', `P = ${pr === '' ? '?' : pr} ${q.uP} (${q.tp === 'man' ? 'manométrica' : 'absoluta'})`];
 }
 /* punto de la pared del tanque más cercano a (dx, dy), medido desde el centro del tanque */
 function tqPuerto(b, off) {
@@ -114,7 +123,7 @@ function tqPunto(s, kk, pu, ii) {
   const tx = pu.hor ? `<text x="${x + pu.sg * 8}" y="${y - 8}" text-anchor="${pu.sg > 0 ? 'start' : 'end'}" style="font-size:12px;fill:#1565c0">${esc(txt)}</text>` : `<text x="${x + 10}" y="${y + (pu.sg > 0 ? 20 : -10)}" style="font-size:12px;fill:#1565c0">${esc(txt)}</text>`;
   return `<g data-tqc="${ii}:${kk}"><circle cx="${x}" cy="${y}" r="12" style="fill:transparent;cursor:pointer"/><circle cx="${x}" cy="${y}" r="5" style="fill:${kk === 'a' || sel ? '#1565c0' : '#fff'};stroke:#1565c0;stroke-width:2.5;pointer-events:none"/>${txt ? tx : ''}</g>`;
 }
-let tqNivAct = 0, tqHold = null;
+let tqNivAct = 0;
 function dibujaTanque(b, x, y, sel) {
   const k = tqTipo(b), lt = tqLineas(b), W = TQ_W, H = TQ_H, ty = -H - 26 - 19 * lt.length, q = tqDatos(b), yS = Math.round(H - 2 * H * q.niv);
   const cuerpo = `M${-W} ${-H}V${H - 12}Q${-W} ${H} ${-W + 14} ${H}H${W - 14}Q${W} ${H} ${W} ${H - 12}V${-H}`;
@@ -123,21 +132,23 @@ function dibujaTanque(b, x, y, sel) {
   if (k !== 'ab') tapa = `<path class="ic" d="M${-W} ${-H}H${W}"/>`;
   if (k === 'resp') extra = `<path class="ic" d="M0 ${-H}V${-H - 14}H12M8 ${-H - 18}L12 ${-H - 14}L8 ${-H - 10}"/>`;
   if (k === 'pres') extra = `<path class="ic" d="M0 ${-H}V${-H - 8}"/><circle class="ic" cx="0" cy="${-H - 16}" r="8" style="fill:#fff"/><path class="ic" d="M0 ${-H - 16}L4 ${-H - 20}"/>`;
-  const dot = tqNivAct === b.id ? `<circle cx="${W}" cy="${yS}" r="8" style="fill:#1565c0;stroke:#fff;stroke-width:2;pointer-events:none"/>` : '';
+  const dot = tqNivAct === b.id ? `<g data-nvh="1"><circle cx="${W}" cy="${yS}" r="18" style="fill:transparent;cursor:ns-resize"/><circle cx="${W}" cy="${yS}" r="9" style="fill:#1565c0;stroke:#fff;stroke-width:2;pointer-events:none"/><path d="M${W - 3} ${yS - 3}L${W} ${yS - 6}L${W + 3} ${yS - 3}M${W - 3} ${yS + 3}L${W} ${yS + 6}L${W + 3} ${yS + 3}" style="fill:none;stroke:#fff;stroke-width:1.6;pointer-events:none"/></g>` : '';
   return `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect x="${-W - 6}" y="${-H - 6}" width="${2 * W + 12}" height="${2 * H + 12}" fill="transparent"/>${liq}<path class="blq${sel ? ' sel' : ''}" d="${cuerpo}" style="fill:none" stroke-width="3"/>${tapa}${extra}${dot}${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, j) => `<text text-anchor="middle" y="${ty + 19 * (j + 1)}">${esc(s)}</text>`).join('')}`, -110, ty - 20, 220, 24 + 19 * lt.length)}</g>`;
 }
+const tqEquiv = q => { const v = parseFloat(String(q.P).replace(',', '.')); return isFinite(v) ? `Equivale a ${(v * FPA[q.uP]).toLocaleString('es', { maximumFractionDigits: 2 })} Pa` : 'Escribe la presión para ver su equivalente en pascales'; };
 function hojaTanque(b) {
   const q = tqDatos(b), k = tqTipo(b);
   const opt = (l, v) => l.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
   return `<div class="card"><h3>Datos del tanque</h3>
-    <div class="info">${k === 'ab' ? 'Tanque totalmente abierto: la superficie del líquido está a la presión atmosférica.' : k === 'resp' ? 'Tanque cerrado con respiradero: la superficie del líquido queda a la presión atmosférica.' : 'Tanque cerrado y presurizado: escribe la presión que hay sobre el líquido.'}</div>
-    ${k === 'pres' ? `<label class="campo">Presión sobre el líquido (manométrica)<span style="white-space:nowrap"><input data-tq="P" inputmode="decimal" value="${esc(q.P)}" style="width:100px"> <select data-tq="uP" style="width:80px">${opt(UP_TQ, q.uP)}</select></span></label>` : ''}
-    <div class="info">Une una corriente al tanque en el lugar que quieras (costado, fondo…). En la unión aparece un puntito: tócalo para elegir el tipo de entrada. El nivel del agua se baja o se sube manteniendo presionado sobre el agua y arrastrando (es solo visual).</div></div>`;
+    <div class="info">${k === 'ab' ? 'Tanque totalmente abierto a la atmósfera.' : k === 'resp' ? 'Tanque cerrado con respiradero: la superficie queda a presión atmosférica.' : 'Tanque cerrado y presurizado.'} ${k === 'pres' ? 'Escribe la presión que hay sobre el líquido.' : 'Por defecto 1 atm (101 325 Pa); si estás a otra presión atmosférica, cámbiala.'}</div>
+    <label class="campo">Presión sobre el líquido<span style="white-space:nowrap"><input data-tq="P" inputmode="decimal" value="${esc(q.P)}" style="width:90px"> <select data-tq="uP" style="width:70px">${opt(UP_TQ, q.uP)}</select> <select data-tq="tp" style="width:120px"><option value="abs"${q.tp === 'abs' ? ' selected' : ''}>absoluta</option><option value="man"${q.tp === 'man' ? ' selected' : ''}>manométrica</option></select></span></label>
+    <div class="info" id="tqpa">${tqEquiv(q)}</div>
+    <div class="info">Une una corriente al tanque donde quieras: según cómo la enganches será entrada o salida. Toca el puntito para elegir el tipo de entrada y arrástralo para moverlo por la pared. Doble clic sobre el agua muestra un botoncito para subir o bajar el nivel (solo visual).</div></div>`;
 }
 function enlazaTanque(b) {
-  const h = $('#hoja'), q = tqDatos(b), pi = h.oninput, pc = h.onchange;
-  h.oninput = e => { if (pi) pi(e); const k = e.target.dataset.tq; if (!k || e.target.tagName === 'SELECT') return; q[k] = e.target.value; R = null; guardar(); lienzo(); };
-  h.onchange = e => { if (pc) pc(e); const k = e.target.dataset.tq; if (!k) return; q[k] = e.target.value; R = null; guardar(); lienzo(); };
+  const h = $('#hoja'), q = tqDatos(b), pi = h.oninput, pc = h.onchange, eq = () => { const z = $('#tqpa'); if (z) z.textContent = tqEquiv(q); };
+  h.oninput = e => { if (pi) pi(e); const k = e.target.dataset.tq; if (!k || e.target.tagName === 'SELECT') return; q[k] = e.target.value; eq(); guardar(); lienzo(); };
+  h.onchange = e => { if (pc) pc(e); const k = e.target.dataset.tq; if (!k) return; q[k] = e.target.value; eq(); guardar(); lienzo(); };
 }
 function hojaConexionTq(ref) {
   const [i, kk] = ref.split(':'), s = D.corr[+i], b = s && bl(kk === 'a' ? s.a : s.de); if (!b) return;
@@ -145,21 +156,26 @@ function hojaConexionTq(ref) {
   hoja(`<h2>Entrada desde ${esc(b.n)}</h2><label class="campo">Tipo de entrada<select data-tqs="1"><option value="">— elegir —</option>${ENTR_TQ.map(o => `<option value="${esc(o)}"${o === s.tqe ? ' selected' : ''}>${esc(nomEntr(o))}</option>`).join('')}</select></label><div class="info" id="tqk">${s.tqe ? `${esc(nomEntr(s.tqe))} · K = <b>${kEntr(s.tqe)}</b>` : 'Elige el tipo de entrada para ver su K.'}</div><button class="btn" data-d="cerrar">Cerrar</button>`);
   $('#hoja').onchange = e => { if (e.target.dataset.tqs == null) return; s.tqe = e.target.value || undefined; R = null; guardar(); $('#tqk').innerHTML = s.tqe ? `${esc(nomEntr(s.tqe))} · K = <b>${kEntr(s.tqe)}</b>` : 'Elige el tipo de entrada para ver su K.'; lienzo(); };
 }
-/* mantener presionado sobre el agua: aparece un puntito y se arrastra para subir o bajar el nivel */
+/* arrastres propios del tanque: puntito de conexión (se mueve por la pared) y botoncito del nivel del agua (aparece con doble clic) */
+let tqArr = null;
 document.addEventListener('pointerdown', e => {
-  const z = e.target.closest && e.target.closest('#diag [data-nv]'); if (!z || modo) return;
-  const g = z.closest('[data-b]'), b = g && bl(+g.dataset.b); if (!b) return;
-  clearTimeout(tqHold && tqHold.t);
-  tqHold = { x: e.clientX, y: e.clientY, t: setTimeout(() => { tqHold.on = true; arr = null; tqNivAct = b.id; lienzo(); }, 380), b };
+  if (!e.target.closest) return;
+  const hn = e.target.closest('[data-nvh]');
+  if (hn) { const b = bl(+hn.closest('[data-b]').dataset.b); if (!b) return; e.preventDefault(); e.stopPropagation(); tqArr = { tipo: 'niv', b }; return; }
+  const dc = e.target.closest('#diag [data-tqc]');
+  if (dc && !modo) { e.preventDefault(); e.stopPropagation(); tqArr = { tipo: 'dot', ref: dc.dataset.tqc, x: e.clientX, y: e.clientY, movio: false }; return; }
+  if (tqNivAct && e.target.closest('#diag')) { tqNivAct = 0; setTimeout(lienzo, 0); }
 }, true);
 addEventListener('pointermove', e => {
-  if (!tqHold) return;
-  if (!tqHold.on) { if (Math.hypot(e.clientX - tqHold.x, e.clientY - tqHold.y) > 8) { clearTimeout(tqHold.t); tqHold = null; } return; }
-  const b = tqHold.b, p = enLienzo(e), [, by] = P(b.x, b.y);
-  tqDatos(b).niv = Math.max(.05, Math.min(.95, (by + TQ_H - p.y) / (2 * TQ_H))); lienzo();
+  if (!tqArr) return;
+  if (tqArr.tipo === 'niv') { const b = tqArr.b, p = enLienzo(e), by = P(b.x, b.y)[1]; tqDatos(b).niv = Math.max(.05, Math.min(.95, (by + TQ_H - p.y) / (2 * TQ_H))); return lienzo(); }
+  if (!tqArr.movio && Math.hypot(e.clientX - tqArr.x, e.clientY - tqArr.y) < 5) return;
+  const [i, kk] = tqArr.ref.split(':'), s = D.corr[+i], b = s && bl(kk === 'a' ? s.a : s.de); if (!b) return;
+  if (!tqArr.movio) { tqArr.movio = true; snap(); }
+  const p = enLienzo(e); puntoTq(s, kk, b, [p.x, p.y]); lienzo();
 });
-const finNivel = () => { if (!tqHold) return; clearTimeout(tqHold.t); const on = tqHold.on; tqHold = null; tqNivAct = 0; if (on) { guardar(); lienzo(); } };
-addEventListener('pointerup', finNivel); addEventListener('pointercancel', finNivel);
+const finTq = () => { if (!tqArr) return; const a = tqArr; tqArr = null; if (a.tipo === 'niv' || a.movio) { guardar(); return lienzo(); } hojaConexionTq(a.ref); };
+addEventListener('pointerup', finTq); addEventListener('pointercancel', () => { tqArr = null; });
 const esCodoE = n => /^Codo/.test(n);
 /* nombre con numeración propia: Tubería 1, Tubería 2…; Codo 1 de 90°, Codo 2 de 90°, Codo 1 de 45°…; otros equipos: nombre (1), (2)… */
 const fmtNombre = (nom, k) => esTubo(nom) ? `Tubería ${k}` : /^Codo de /.test(nom) ? nom.replace(/^Codo de /, `Codo ${k} de `) : `${nom} (${k})`;
@@ -534,7 +550,7 @@ function resolver() {
   const dos = roles(), separadas = new Map();
   const S = D.corr.map(s => ({ F: v(s.F, esc0 / 2, 'flujo de ' + s.n), x: comp(s).map((val, j) => v(val, 1 / nc, `${D.comps[j]} en ${s.n}`)) }));
   D.bloques.forEach(b => {
-    if (b.en) return;
+    if (b.en || tanqueB(b)) return;
     const l = D.corr.map((s, i) => [s.a === b.id ? 1 : s.de === b.id ? -1 : 0, i]).filter(o => o[0]);
     if (!l.some(o => o[0] > 0) || !l.some(o => o[0] < 0)) throw new Error(b.n + ' necesita al menos una entrada y una salida.');
     const bal = f => q => l.reduce((t, [sg, i]) => t + sg * S[i].F(q) * f(i, q), 0);
@@ -602,6 +618,7 @@ const base = (r, d) => r.nu[d.c] < 0 ? d.c : Object.keys(r.nu).find(c => r.nu[c]
 /* Cp de alimentos en kJ/kg·K según el nombre del componente (valores aproximados a 25 °C) */
 const cp = n => /agua|vinagre/i.test(n) ? 4.18 : /grasa|aceite/i.test(n) ? 2.0 : /prote/i.test(n) ? 2.0 : /lactosa|az[uú]car|carbo/i.test(n) ? 1.55 : /ceniza|sal/i.test(n) ? 1.1 : 4.18;
 function calor(b) {
+  if (tanqueB(b)) return 0; /* el tanque es un extremo: no hace balance */
   if (b.tren) { const r = R && R.trenes && R.trenes.get(b.tren); return r ? r.Q[b.k - 1] * 3600 : null; }
   if (intermedia(b)) return 0; /* tubería intermedia de un tramo: no tiene corrientes propias */
   const tub = tuboB(b), mio = id => id === b.id || (tub && !!id && repTramo(id) === b.id);
@@ -677,6 +694,7 @@ function propagar() {
   const satura = () => R.forEach((r, i) => { if (r.v0 == null) return; Object.assign(r, flash(r.x, r.T, r.p, r.v0)); });
   D.bloques.forEach(() => D.bloques.forEach(b => {
     satura();
+    if (tanqueB(b)) return;
     const ent = R.filter((r, i) => D.corr[i].a === b.id), sal = R.filter((r, i) => D.corr[i].de === b.id);
     if (ent.every(r => r.p != null)) sal.forEach(r => { if (r.p == null) r.p = Math.min(...ent.map(e => e.p)); });
     const Qt = qdado(b);
@@ -1192,7 +1210,7 @@ function hojaBloque(b, nota = '', bien = false) {
     return `<div class="col"><h3>${titulo}</h3>${D.corr.map((c, i) => c[mio] === b.id ? `<div class="item"><button class="nombre" data-d="corr" data-o="${i}">${esc(c.n)}</button><button class="x" data-d="soltar" data-o="${k}:${i}" title="Desconectar">×</button></div>` : '').join('')}
     <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
-  const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
+  const falta = tanqueB(b) ? '' : !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
   hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
@@ -1635,8 +1653,6 @@ function conectar(s, x, y) {
 $('#diag').addEventListener('pointerdown', pdPaleta); $('#side').addEventListener('pointerdown', pdPaleta);
 function pdPaleta(e) {
   if (toques.size > 1) return;
-  const tc = e.target.closest('[data-tqc]');
-  if (tc) { e.preventDefault(); e.stopPropagation(); return hojaConexionTq(tc.dataset.tqc); }
   const hd = e.target.closest('[data-hl]'), hr = e.target.closest('[data-hr]');
   if (hd) {
     e.preventDefault(); const o = bl(+hd.closest('[data-b]').dataset.b);
@@ -1754,6 +1770,7 @@ addEventListener('pointerup', e => {
   }
   const doble = toque.k === a.o && Date.now() - toque.t < 450;
   toque = { k: a.o, t: Date.now() };
+  if (doble && a.b && tanqueB(a.o) && e.target.closest && e.target.closest('[data-nv]')) { toque = { k: null, t: 0 }; tqNivAct = a.o.id; return lienzo(); }
   if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : a.e ? hojaEnergia(a.o) : hojaCorriente(a.o));
 });
 const clic = e => {
