@@ -981,7 +981,7 @@ function reacAccion(d, v) {
   }
   vistaReac();
 }
-const permitido = p => p === 'menu' || (!!D.nombre && (p === 'comp' || (D.comps.length > 0 && (p === 'reac' || (p === 'sim' && !!D.modelo)))));
+const permitido = p => p === 'menu' || (!!D.nombre && (p === 'xl' || p === 'comp' || (D.comps.length > 0 && (p === 'reac' || (p === 'sim' && !!D.modelo)))));
 let subv = 'comp', ultimo = '', pend = null;
 const sucio = () => !!D.nombre && JSON.stringify(D) !== ultimo;
 addEventListener('beforeunload', e => { if (sucio()) { e.preventDefault(); e.returnValue = ''; } });
@@ -998,6 +998,7 @@ function pestana(p, sub) {
   document.querySelectorAll('#side .ext').forEach(b => b.classList.remove('on'));
   estado();
   if (pest === 'menu') aviso('');
+  else if (pest === 'xl') { aviso('Hoja de cálculo'); planilla(); }
   else if (pest !== 'sim') { vistaComps(); aviso(pest === 'comp' ? (subv === 'modelo' ? 'Modelo termodinámico' : 'Compuestos') : 'Reacciones'); } else pintar();
 }
 /* ---------- estado de la simulación: botones habilitados y círculos de avance ---------- */
@@ -1074,8 +1075,116 @@ function abrirArchivo() {
   sel.click();
 }
 /* ---------- pantalla y eventos ---------- */
-document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><span class="sep"></span><button class="ib" data-d="zmenos" title="Alejar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M16 16l5 5"/></svg></button><button class="ib" data-d="zmas" title="Acercar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M11 8v6M16 16l5 5"/></svg></button><button class="ib req-s" data-d="resolver" title="Simular" disabled><svg viewBox="0 0 24 24"><path d="M7 4l13 8l-13 8z"/></svg></button><button class="ib req-s solo-sim" data-d="unir" title="Conectar" disabled><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 104 0a2 2 0 10-4 0M15 19a2 2 0 104 0a2 2 0 10-4 0M7 9v4a3 3 0 003 3h5"/></svg></button><button class="ib req-s solo-sim" data-d="borrar" title="Borrar objeto" disabled><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><h2 id="tbtitulo"></h2><i id="luz" title="Estado de la simulación"></i><button class="ib" data-d="resolver" title="Simular"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8l4 16l3-8h4"/></svg></button><button class="ib" data-d="tema" data-o="dia" title="Modo día"><svg viewBox="0 0 24 24"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button class="ib" data-d="tema" data-o="noche" title="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Hoja de cálculo</button></div></div>
-<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer id="pal"><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#ff6a00"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos"><option value="1">1 ef.</option><option value="2">2 ef.</option><option value="3" selected>3 ef.</option></select></div></div>
+/* ---------- hoja de cálculo tipo Excel: fórmulas, importar de y exportar a corrientes ---------- */
+const XC = () => D.xl || (D.xl = { f: 10, c: 3, cel: {} });
+let xsel = 'A1', xd = null;
+const dir = (c, f) => String.fromCharCode(65 + c) + (f + 1);
+const fmtX = v => typeof v === 'number' ? String(+v.toPrecision(10)) : String(v);
+const colRow = a => [a.charCodeAt(0) - 65, +a.slice(1) - 1];
+const FUN = { SUM: (...a) => a.flat().reduce((t, v) => t + v, 0), AVERAGE: (...a) => { const l = a.flat(); return l.reduce((t, v) => t + v, 0) / l.length; }, MIN: (...a) => Math.min(...a.flat()), MAX: (...a) => Math.max(...a.flat()), COUNT: (...a) => a.flat().length,
+  ABS: Math.abs, SQRT: Math.sqrt, EXP: Math.exp, LN: Math.log, LOG10: Math.log10, LOG: (x, b) => b ? Math.log(x) / Math.log(b) : Math.log10(x), SIN: Math.sin, COS: Math.cos, TAN: Math.tan, POW: Math.pow, ROUND: (x, n = 0) => +x.toFixed(n), IF: (c, a, b) => c ? a : b, PI: () => Math.PI };
+Object.assign(FUN, { SUMA: FUN.SUM, PROMEDIO: FUN.AVERAGE, CONTAR: FUN.COUNT, RAIZ: FUN.SQRT, POTENCIA: FUN.POW, REDONDEAR: FUN.ROUND, SI: FUN.IF });
+function xImp(l) {
+  const e = l.t === 'e', o = (e ? D.ener : D.corr).find(z => z.n === l.n), i = D.corr.indexOf(o);
+  if (!o) throw new Error('#REF!');
+  if (!R) { try { simular(); } catch (er) {} }
+  const val = (raw, k) => { if (raw == null || raw === '' || !isFinite(raw)) throw new Error('#N/D'); return +conv(raw, k, uni(o, k), 1); };
+  if (e) return val(qEner(o), 'Q');
+  if (l.p === 'F') return val(masa(i), 'F');
+  if (l.p === 'N') return val(molar(i), 'N');
+  if (l.p === 'T' || l.p === 'p') return val(R ? R[i][l.p] : num(o[l.p]), l.p);
+  const j = +l.p.slice(1), x = R ? R[i].x[j] : num(o.x[j]); if (x == null || !isFinite(x)) throw new Error('#N/D'); return x;
+}
+function xCel(a, pila = []) {
+  if (pila.includes(a)) throw new Error('#CICLO');
+  const c = XC().cel[a]; if (!c) return 0;
+  if (c.i) return xImp(c.i);
+  const t = String(c.v ?? '').trim(); if (!t) return 0;
+  if (t[0] !== '=') { const n = Number(t.replace(',', '.')); return isFinite(n) ? n : t; }
+  const re = /\s*(?:(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+)|\$?([A-Z])\$?(\d+)(?::\$?([A-Z])\$?(\d+))?|([A-Za-zÁÉÍÓÚáéíóú_][A-Za-z0-9_]*)|(<=|>=|<>|[-+*/^(),<>=%]))/iy;
+  let js = '', m; re.lastIndex = 1;
+  while (re.lastIndex < t.length) {
+    const ini = re.lastIndex; m = re.exec(t); if (!m || re.lastIndex === ini) throw new Error('#NOMBRE?');
+    if (m[1]) js += m[1];
+    else if (m[2]) js += m[4] ? `G_("${m[2].toUpperCase()}${m[3]}","${m[4].toUpperCase()}${m[5]}")` : `C_("${m[2].toUpperCase()}${m[3]}")`;
+    else if (m[6]) { const f = m[6].toUpperCase(); if (!FUN[f]) throw new Error('#NOMBRE?'); js += `F_.${f}`; }
+    else js += { '^': '**', '=': '==', '<>': '!=', '%': '/100' }[m[7]] || m[7];
+  }
+  const p2 = [...pila, a], C_ = b => { const v = xCel(b, p2); if (typeof v !== 'number') throw new Error('#VALOR!'); return v; };
+  const G_ = (b, d) => { const [c1, f1] = colRow(b), [c2, f2] = colRow(d), r = []; for (let f = Math.min(f1, f2); f <= Math.max(f1, f2); f++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) { const v = xCel(dir(c, f), p2); if (typeof v === 'number') r.push(v); } return r; };
+  const r = new Function('C_', 'G_', 'F_', `"use strict"; return (${js});`)(C_, G_, FUN);
+  if (typeof r === 'number' && !isFinite(r)) throw new Error('#DIV/0!');
+  return r;
+}
+const xTexto = a => { try { if (!XC().cel[a]) return ''; const v = xCel(a); return XC().cel[a].v === '' ? '' : fmtX(v); } catch (e) { return /^#/.test(e.message) ? e.message : '#ERROR'; } };
+function xMarca() {
+  const t = document.querySelector('#xl .xt'); if (!t) return;
+  t.querySelectorAll('td.sel,th.sel').forEach(z => z.classList.remove('sel'));
+  const c = t.querySelector(`[data-c="${xsel}"]`); if (c) c.parentElement.classList.add('sel');
+  const [ci, fi] = colRow(xsel); const th = t.querySelector(`th[data-k="c${ci}"]`), tf = t.querySelector(`th[data-k="f${fi}"]`); if (th) th.classList.add('sel'); if (tf) tf.classList.add('sel');
+  $('#xsel').textContent = xsel; const ce = XC().cel[xsel] || {}, fx = $('#xfx');
+  fx.value = ce.i ? '' : ce.v || ''; fx.placeholder = ce.i ? `⇐ ${ce.i.n} · ${xNomVar(ce.i)}` : 'Escribe un valor o una fórmula, por ejemplo =A1*B1';
+}
+const xNomVar = l => l.t === 'e' ? 'Calor Q' : l.p === 'F' ? 'Flujo másico' : l.p === 'N' ? 'Flujo molar' : l.p === 'T' ? 'Temperatura' : l.p === 'p' ? 'Presión' : 'Fracción de ' + D.comps[+l.p.slice(1)];
+function xPonValores() {
+  document.querySelectorAll('#xl [data-c]').forEach(i => { if (document.activeElement !== i) i.value = xTexto(i.dataset.c); const c = XC().cel[i.dataset.c] || {}; i.parentElement.classList.toggle('imp', !!c.i); i.parentElement.classList.toggle('exp', !!c.e); i.parentElement.title = [c.i && `⇐ ${c.i.n} · ${xNomVar(c.i)}`, c.e && `⇒ ${c.e.n} · ${xNomVar(c.e)}`].filter(Boolean).join('\n'); });
+}
+function xGuarda(a, txt) {
+  const X = XC(), c = X.cel[a] || {}; delete c.i; c.v = txt;
+  if (txt === '' && !c.e) delete X.cel[a]; else X.cel[a] = c;
+  guardar(); setTimeout(() => { xPonValores(); xMarca(); }, 0);
+}
+function planilla() {
+  const X = XC(), cols = [...Array(X.c).keys()];
+  $('#xl').innerHTML = `<div class="xbar"><b id="xsel">${xsel}</b><input id="xfx" autocomplete="off" spellcheck="false"><button data-d="ximp" title="Importar el valor de una corriente a la celda seleccionada">⇐ Importar</button><button data-d="xexp" title="Enviar el valor de la celda a una corriente">⇒ Exportar</button><button data-d="xall" title="Enviar todas las celdas con vínculo de exportación">Exportar todo</button><button data-d="xfil">+ Fila</button><button data-d="xcol">+ Columna</button><span id="xmsg"></span></div>
+  <div class="xscroll"><table class="xt"><thead><tr><th></th>${cols.map(c => `<th data-k="c${c}">${String.fromCharCode(65 + c)}</th>`).join('')}</tr></thead><tbody>${[...Array(X.f).keys()].map(f => `<tr><th data-k="f${f}">${f + 1}</th>${cols.map(c => `<td><input data-c="${dir(c, f)}" autocomplete="off" spellcheck="false"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  xPonValores(); xMarca();
+  const t = $('#xl .xt');
+  t.addEventListener('focusin', e => { const a = e.target.dataset.c; if (!a) return; xsel = a; xMarca(); const c = XC().cel[a] || {}; if (!c.i) e.target.value = c.v || ''; });
+  t.addEventListener('focusout', e => { const a = e.target.dataset.c; if (!a) return; const c = XC().cel[a] || {}; if (!c.i && e.target.value !== (c.v || '')) xGuarda(a, e.target.value); else setTimeout(xPonValores, 0); });
+  t.onkeydown = e => { const a = e.target.dataset.c; if (!a) return; const [c, f] = colRow(a), go = (x, y) => { const n = t.querySelector(`[data-c="${dir(x, y)}"]`); if (n) { e.preventDefault(); n.focus(); n.select(); } };
+    if (e.key === 'Enter' || e.key === 'ArrowDown') go(c, f + 1); else if (e.key === 'ArrowUp') go(c, f - 1); else if (e.key === 'Escape') { e.target.value = (XC().cel[a] || {}).v || ''; e.target.blur(); } };
+  t.onclick = e => { const th = e.target.closest('th[data-k]'); if (th) { const k = th.dataset.k, n = +k.slice(1), x = k[0] === 'c' ? t.querySelector(`[data-c="${dir(n, 0)}"]`) : t.querySelector(`[data-c="${dir(0, n)}"]`); if (x) x.focus(); } };
+  $('#xfx').onkeydown = e => { if (e.key === 'Enter') { xGuarda(xsel, e.target.value); const n = t.querySelector(`[data-c="${xsel}"]`); if (n) n.focus(); } };
+  $('#xfx').onchange = e => xGuarda(xsel, e.target.value);
+}
+function xDialogo(modo, a, mismo) {
+  if (!mismo) { xsel = a; xd = { modo, a, s: D.corr.length ? 's:0' : D.ener.length ? 'e:0' : '' }; const m = $('#xmenu'); if (m) m.remove(); }
+  if (!xd.s) return hoja(`<h2>${modo === 'imp' ? 'Importar' : 'Exportar'}</h2><div class="warn">Primero crea corrientes en el diagrama.</div>`);
+  const [t, i] = xd.s.split(':'), o = (t === 'e' ? D.ener : D.corr)[+i] || (xd.s = '', null);
+  if (!o) return xDialogo(modo, a);
+  const vars = t === 'e' ? [['Q', `Calor Q (${uni(o, 'Q')})`]] : [['F', `Flujo másico (${uni(o, 'F')})`], ['N', `Flujo molar (${uni(o, 'N')})`], ['T', `Temperatura (${uni(o, 'T')})`], ['p', `Presión (${uni(o, 'p')})`], ...D.comps.map((c, j) => ['x' + j, `Fracción de ${c}`])];
+  hoja(`<h2>${modo === 'imp' ? 'Importar a' : 'Exportar desde'} la celda ${xd.a}</h2>
+  <label class="campo">Corriente<select id="xs" style="width:60%">${D.corr.map((c, j) => `<option value="s:${j}"${xd.s === 's:' + j ? ' selected' : ''}>Corriente ${esc(c.n)}</option>`).join('')}${D.ener.map((c, j) => `<option value="e:${j}"${xd.s === 'e:' + j ? ' selected' : ''}>Energía ${esc(c.n)}</option>`).join('')}</select></label>
+  <label class="campo">Variable<select id="xp" style="width:60%">${vars.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></label>
+  <small>${modo === 'imp' ? 'La celda mostrará el valor de la corriente (se actualiza al simular).' : 'El valor de la celda se escribe como dato de la corriente, en la unidad que tiene elegida.'}</small>
+  <button class="grande" data-d="xok">Aceptar</button>`);
+}
+function xEscribe(l, val) {
+  const e = l.t === 'e', o = (e ? D.ener : D.corr).find(z => z.n === l.n); if (!o) throw new Error('No existe ' + l.n);
+  if (typeof val !== 'number' || !isFinite(val)) throw new Error('La celda no tiene un número');
+  if (e) o.Q = String(conv(val, 'Q', uni(o, 'Q'), 0));
+  else if (l.p === 'F') { o.F = String(conv(val, 'F', uni(o, 'F'), 0)); o.N = ''; }
+  else if (l.p === 'N') { o.N = String(conv(val, 'N', uni(o, 'N'), 0)); o.F = ''; }
+  else if (l.p === 'T' || l.p === 'p') o[l.p] = String(conv(val, l.p, uni(o, l.p), 0));
+  else o.x[+l.p.slice(1)] = String(+val.toPrecision(10));
+}
+function xAceptar() {
+  const [t, i] = $('#xs').value.split(':'), o = (t === 'e' ? D.ener : D.corr)[+i], l = { t, n: o.n, p: t === 'e' ? 'Q' : $('#xp').value }, X = XC(), c = X.cel[xd.a] || (X.cel[xd.a] = {});
+  if (xd.modo === 'imp') { c.i = l; delete c.v; } else {
+    c.e = l; let v; try { v = xCel(xd.a); xEscribe(l, v); } catch (er) { return hoja(`<h2>Exportar</h2><div class="mal">${esc(er.message)}</div><button class="grande" data-d="cerrar">Cerrar</button>`); }
+    R = null;
+  }
+  $('#hoja').hidden = true; guardar(); estado(); planilla();
+  if (xd.modo === 'exp') $('#xmsg').textContent = `Enviado a ${l.t === 'e' ? 'energía' : 'corriente'} ${l.n}: ${xNomVar(l)}`;
+}
+function xExportar() {
+  let n = 0, mal = 0; Object.entries(XC().cel).forEach(([a, c]) => { if (!c.e) return; try { xEscribe(c.e, xCel(a)); n++; } catch (er) { mal++; } });
+  if (n) { R = null; guardar(); estado(); planilla(); }
+  $('#xmsg').textContent = n || mal ? `Enviadas ${n} celda(s) a las corrientes${mal ? ` · ${mal} con error` : ''}` : 'Ninguna celda tiene vínculo de exportación (clic derecho › Exportar)';
+}
+document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><span class="sep"></span><button class="ib" data-d="zmenos" title="Alejar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M16 16l5 5"/></svg></button><button class="ib" data-d="zmas" title="Acercar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M11 8v6M16 16l5 5"/></svg></button><button class="ib req-s" data-d="resolver" title="Simular" disabled><svg viewBox="0 0 24 24"><path d="M7 4l13 8l-13 8z"/></svg></button><button class="ib req-s solo-sim" data-d="unir" title="Conectar" disabled><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 104 0a2 2 0 10-4 0M15 19a2 2 0 104 0a2 2 0 10-4 0M7 9v4a3 3 0 003 3h5"/></svg></button><button class="ib req-s solo-sim" data-d="borrar" title="Borrar objeto" disabled><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><h2 id="tbtitulo"></h2><i id="luz" title="Estado de la simulación"></i><button class="ib" data-d="resolver" title="Simular"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8l4 16l3-8h4"/></svg></button><button class="ib" data-d="tema" data-o="dia" title="Modo día"><svg viewBox="0 0 24 24"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button class="ib" data-d="tema" data-o="noche" title="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Resultados</button><button class="tabb req-ab" data-d="tab" data-o="xl" disabled>Hoja de cálculo</button></div></div>
+<div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><div id="xl"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer id="pal"><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#ff6a00"/></svg><small>Energía</small></button></div><div class="paleta">${Object.keys(TIPOS).map(t => `<button data-p="${t}">${icono(t)}<small>${TIPOS[t][0]}</small></button>`).join('')}<div class="tren"><button data-p="tren">${icono('eva')}<small>Evap. de efectos</small></button><select id="nefectos" aria-label="Número de efectos"><option value="1">1 ef.</option><option value="2">2 ef.</option><option value="3" selected>3 ef.</option></select></div></div>
 </footer><div id="estbar"></div><button id="best" data-d="estoc" title="Mostrar barra de estado" aria-label="Mostrar barra de estado">⌃</button><div id="hoja" hidden></div></section>`);
 document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="mis">Mis simulaciones</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
@@ -1188,6 +1297,7 @@ addEventListener('pointerup', e => {
   if (doble) setTimeout(() => a.b ? hojaBloque(a.o) : a.e ? hojaEnergia(a.o) : hojaCorriente(a.o));
 });
 const clic = e => {
+  if (!e.target.closest('#xmenu')) { const m = $('#xmenu'); if (m) m.remove(); }
   const x = e.target.closest('[data-x]');
   if (x && x.hasAttribute('aria-expanded')) {
     const abrir = x.nextElementSibling.hidden; x.nextElementSibling.hidden = !abrir;
@@ -1205,6 +1315,12 @@ const clic = e => {
   if (d === 'resolver') { const e = simular(); if (e) hoja(`<div class="mal">${esc(e)}</div>`); else if (invalido()) hoja('<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>'); else aviso('Simulado'); }
   if (d === 'simbloque') { const e = simular(); hojaBloque(b, e || 'Simulado correctamente', !e); }
   if (d === 'res') resultados();
+  if (d === 'xfil') { const X = XC(); if (X.f < 200) X.f++; guardar(); planilla(); }
+  if (d === 'xcol') { const X = XC(); if (X.c < 26) X.c++; guardar(); planilla(); }
+  if (d === 'ximp' || d === 'xexp') xDialogo(d === 'ximp' ? 'imp' : 'exp', v || xsel);
+  if (d === 'xok') xAceptar();
+  if (d === 'xall') xExportar();
+  if (d === 'xdel') { const c = XC().cel[xsel]; if (c) { if (v === 'celda') delete XC().cel[xsel]; else { delete c.i; delete c.e; } guardar(); planilla(); } }
   if (d === 'topocultar') document.getElementById('btop').click();
   if (d === 'estoc') $('#diag').classList.toggle('sinest');
   if (d === 'paleta') { sinPaleta = !sinPaleta; anotar('ent_paleta', sinPaleta ? 'no' : 'si'); aspecto(); }
@@ -1240,6 +1356,12 @@ const clic = e => {
   if (d === 'add') ponerComps([...D.comps, v]);
   if (d === 'quitar') ponerComps(D.comps.filter(c => c !== v));
 };
+$('#diag').addEventListener('change', e => { if (e.target.id === 'xs' && xd) { xd.s = e.target.value; xDialogo(xd.modo, xd.a, true); } });
+$('#xl').addEventListener('contextmenu', e => {
+  const c = e.target.closest('[data-c]'); if (!c) return; e.preventDefault(); xsel = c.dataset.c; xMarca();
+  const m = $('#xmenu'); if (m) m.remove();
+  $('#xl').insertAdjacentHTML('beforeend', `<div id="xmenu" style="left:${Math.min(e.clientX, innerWidth - 230)}px;top:${Math.min(e.clientY, innerHeight - 190)}px"><button data-d="ximp">Importar desde una corriente…</button><button data-d="xexp">Exportar a una corriente…</button>${XC().cel[xsel] && (XC().cel[xsel].i || XC().cel[xsel].e) ? '<button data-d="xdel" data-o="i">Quitar vínculos</button>' : ''}<button data-d="xdel" data-o="celda">Borrar celda</button></div>`);
+  if (XC().cel[xsel] && XC().cel[xsel].i) $('#xmenu [data-o=i]').dataset.o = 'i'; });
 $('#diag').addEventListener('click', clic); $('#side').addEventListener('click', clic);
 $('#compv').addEventListener('dblclick', e => { const f = e.target.closest('[data-comp]'); if (f && !e.target.closest('button')) hojaComponente(f.dataset.comp); });
 $('#diag').addEventListener('change', e => { if (e.target.id === 'modelo') { if (e.target.value) D.modelo = e.target.value; else delete D.modelo; R = null; guardar(); } });
@@ -1373,8 +1495,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 3.9</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 3.9</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión 4.0</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión 4.0</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
