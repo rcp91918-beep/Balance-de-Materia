@@ -47,9 +47,9 @@ const PAL = {
     pr('Te, flujo por la línea principal', ETEE, 'Te — flujo por la línea principal', '<path class="ic" d="M-10 0H10M6-3L10 0L6 3"/>'),
     pr('Te, flujo por la ramificación', ETEE, 'Te — flujo por la ramificación', '<path class="ic" d="M-10 0H0V10M-3 6L0 10L3 6"/>')],
   tanq: [
-    pr('Tanque abierto', 'M-11-12V10Q-11 13-8 13H8Q11 13 11 10V-12M-11-3H11M-3 13V18M3 13V18', 'Tanque totalmente abierto a la atmósfera', '<path class="ic" d="M-9 0Q-4-3 0 0Q4 3 9 0" />' + lbl('abierto')),
-    pr('Tanque con respiradero', 'M-11-9H11V10Q11 13 8 13H-8Q-11 13-11 10ZM-11 0H11M0-9V-14H6M-3 13V18M3 13V18', 'Tanque cerrado con respiradero: la superficie queda a presión atmosférica', lbl('respiradero')),
-    pr('Tanque presurizado', 'M-11-9H11V10Q11 13 8 13H-8Q-11 13-11 10ZM-11 0H11M0-9V-13M-3 13V18M3 13V18', 'Tanque cerrado presurizado: se da la presión sobre el líquido', '<circle class="ic" cx="0" cy="-17" r="4"/><path class="ic" d="M0-17L2-19"/>' + lbl('presurizado'))],
+    pr('Tanque abierto', 'M-11-12V10Q-11 13-8 13H8Q11 13 11 10V-12M-11-3H11', 'Tanque totalmente abierto a la atmósfera', '<path class="ic" d="M-9 0Q-4-3 0 0Q4 3 9 0" />' + lbl('abierto')),
+    pr('Tanque con respiradero', 'M-11-9H11V10Q11 13 8 13H-8Q-11 13-11 10ZM-11 0H11M0-9V-14H6', 'Tanque cerrado con respiradero: la superficie queda a presión atmosférica', lbl('respiradero')),
+    pr('Tanque presurizado', 'M-11-9H11V10Q11 13 8 13H-8Q-11 13-11 10ZM-11 0H11M0-9V-13', 'Tanque cerrado presurizado: se da la presión sobre el líquido', '<circle class="ic" cx="0" cy="-17" r="4"/><path class="ic" d="M0-17L2-19"/>' + lbl('presurizado'))],
   otro: [{ t: 'cal' },
     pr('Intercambiador', 'M-12-8H12V8H-12ZM-12-3H12M-12 3H12M-8-8V8M8-8V8', 'Intercambiador de calor de tubos y coraza'),
     pr('Tanque', 'M-12-6H12Q15-6 15 0Q15 6 12 6H-12Q-15 6-15 0Q-15-6-12-6ZM-8 6V12M8 6V12M-11 12H-5M5 12H11', 'Tanque de almacenamiento'),
@@ -81,50 +81,97 @@ const iconoBloque = b => {
 
 /* ---------- Tanques (abierto, con respiradero, presurizado) ---------- */
 const esTanque = n => catEq[n] === 'tanq';
-const tanqueB = b => !!(b.eq && esTanque(b.eq));
+const tanqueB = b => !!(b && b.eq && esTanque(b.eq));
 const tqTipo = b => b.eq === 'Tanque abierto' ? 'ab' : b.eq === 'Tanque con respiradero' ? 'resp' : 'pres';
 const ENTR_TQ = ['Entrada con bordes cuadrados', 'Entrada proyectada', 'Entrada achaflanada', 'Entrada redond. r/D₂ = 0.02', 'Entrada redond. r/D₂ = 0.04', 'Entrada redond. r/D₂ = 0.06', 'Entrada redond. r/D₂ = 0.10'];
 const UP_TQ = ['kPa', 'bar', 'atm', 'psi', 'Pa'];
-const tqDatos = b => (b.tq = Object.assign({ nivel: '', P: '', uP: 'kPa', ent: ENTR_TQ[0] }, b.tq || {}));
-const kTanque = b => { const k = window.Tuberias && Tuberias.kAcc(tqDatos(b).ent, 100); return k == null ? '' : k; };
+const TQ_W = 44, TQ_H = 56;
+const tqDatos = b => (b.tq = Object.assign({ P: '', uP: 'kPa', niv: .6 }, b.tq || {}));
+const nomEntr = n => n === 'Entrada con bordes cuadrados' ? 'Bordes cuadrados' : n === 'Entrada proyectada' ? 'Proyectada' : n === 'Entrada achaflanada' ? 'Achaflanada' : 'Redondeada ' + n.replace(/^Entrada redond\. /, '').replace('D₂', 'D');
+const kEntr = n => { const k = window.Tuberias && Tuberias.kAcc(n, 100); return k == null ? '?' : k; };
 function tqLineas(b) {
-  const q = tqDatos(b), l = [], k = tqTipo(b);
-  l.push(k === 'ab' ? 'Abierto a la atmósfera' : k === 'resp' ? 'Con respiradero (P atm)' : `P = ${String(q.P).trim() === '' ? '?' : q.P} ${q.uP} (manométrica)`);
-  if (String(q.nivel).trim() !== '') l.push(`Nivel ${q.nivel} m`);
-  l.push(`${q.ent.replace('r/D₂', 'r/D')} · K = ${kTanque(b)}`);
-  return l;
+  const q = tqDatos(b), k = tqTipo(b);
+  return [k === 'ab' ? 'Abierto a la atmósfera' : k === 'resp' ? 'Con respiradero (P atm)' : `P = ${String(q.P).trim() === '' ? '?' : q.P} ${q.uP} (manométrica)`];
 }
+/* punto de la pared del tanque más cercano a (dx, dy), medido desde el centro del tanque */
+function tqPuerto(b, off) {
+  const [dx, dy] = off, W = TQ_W, H = TQ_H, abierto = tqTipo(b) === 'ab';
+  const c = [['l', dx + W], ['r', W - dx], ['b', H - dy]]; if (!abierto) c.push(['t', dy + H]);
+  const L = c.map(([l, v]) => [l, Math.abs(v)]).sort((p, q) => p[1] - q[1])[0][0];
+  const cx = Math.max(-W, Math.min(W, dx)), cy = Math.max(-H + 4, Math.min(H, dy));
+  return { L, q: L === 'l' ? [-W, cy] : L === 'r' ? [W, cy] : L === 'b' ? [cx, H] : [cx, -H] };
+}
+/* guarda dónde se unió la corriente s con el tanque b (punto del lienzo p) */
+function puntoTq(s, k, b, p) { const [bx, by] = P(b.x, b.y); (s.tqp = s.tqp || {})[k] = [Math.round(p[0] - bx), Math.round(p[1] - by)]; }
+function colocarTq(s, b, k) {
+  const off = s.tqp && s.tqp[k]; if (!off) return false;
+  const p = tqPuerto(b, off), [bx, by] = P(b.x, b.y), g = 150;
+  const [dx, dy] = p.L === 'l' ? [-TQ_W - g, p.q[1]] : p.L === 'r' ? [TQ_W + g, p.q[1]] : p.L === 'b' ? [p.q[0], TQ_H + 120] : [p.q[0], -TQ_H - 120];
+  const X = bx + dx, Y = by + dy, q = ancho() ? [Y, X / 1.5] : [X, Y]; s.px = Math.round(q[0]); s.py = Math.round(q[1]); return true;
+}
+function tqPunto(s, kk, pu, ii) {
+  const [x, y] = pu.q, sel = kk === 'd' && s.tqe, txt = sel ? `${nomEntr(s.tqe)} · K = ${kEntr(s.tqe)}` : '';
+  const tx = pu.hor ? `<text x="${x + pu.sg * 8}" y="${y - 8}" text-anchor="${pu.sg > 0 ? 'start' : 'end'}" style="font-size:12px;fill:#1565c0">${esc(txt)}</text>` : `<text x="${x + 10}" y="${y + (pu.sg > 0 ? 20 : -10)}" style="font-size:12px;fill:#1565c0">${esc(txt)}</text>`;
+  return `<g data-tqc="${ii}:${kk}"><circle cx="${x}" cy="${y}" r="12" style="fill:transparent;cursor:pointer"/><circle cx="${x}" cy="${y}" r="5" style="fill:${kk === 'a' || sel ? '#1565c0' : '#fff'};stroke:#1565c0;stroke-width:2.5;pointer-events:none"/>${txt ? tx : ''}</g>`;
+}
+let tqNivAct = 0, tqHold = null;
 function dibujaTanque(b, x, y, sel) {
-  const k = tqTipo(b), lt = tqLineas(b), W = 44, H = 56, ty = -H - 22 - 19 * lt.length;
+  const k = tqTipo(b), lt = tqLineas(b), W = TQ_W, H = TQ_H, ty = -H - 26 - 19 * lt.length, q = tqDatos(b), yS = Math.round(H - 2 * H * q.niv);
   const cuerpo = `M${-W} ${-H}V${H - 12}Q${-W} ${H} ${-W + 14} ${H}H${W - 14}Q${W} ${H} ${W} ${H - 12}V${-H}`;
-  const liq = `<path d="M${-W} ${-H * .2}H${W}V${H - 12}Q${W} ${H} ${W - 14} ${H}H${-W + 14}Q${-W} ${H} ${-W} ${H - 12}Z" fill="rgba(21,101,192,.22)" stroke="none"/><path class="ic" d="M${-W} ${-H * .2}Q${-W / 2} ${-H * .2 - 5} 0 ${-H * .2}T${W} ${-H * .2}"/>`;
+  const liq = `<path d="M${-W} ${yS}H${W}V${H - 12}Q${W} ${H} ${W - 14} ${H}H${-W + 14}Q${-W} ${H} ${-W} ${H - 12}Z" style="fill:rgba(33,150,243,.38);stroke:none" data-nv="1"/><path class="ic" style="pointer-events:none" d="M${-W} ${yS}Q${-W / 2} ${yS - 5} 0 ${yS}T${W} ${yS}"/>`;
   let tapa = '', extra = '';
   if (k !== 'ab') tapa = `<path class="ic" d="M${-W} ${-H}H${W}"/>`;
   if (k === 'resp') extra = `<path class="ic" d="M0 ${-H}V${-H - 14}H12M8 ${-H - 18}L12 ${-H - 14}L8 ${-H - 10}"/>`;
-  if (k === 'pres') extra = `<path class="ic" d="M0 ${-H}V${-H - 8}"/><circle class="ic" cx="0" cy="${-H - 16}" r="8" fill="#fff"/><path class="ic" d="M0 ${-H - 16}L4 ${-H - 20}"/>`;
-  const boq = `<path class="ic" d="M-5 ${H}V${H + 14}M5 ${H}V${H + 14}"/>`;
-  return `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect x="${-W - 6}" y="${-H - 6}" width="${2 * W + 12}" height="${2 * H + 22}" fill="transparent"/>${liq}<path class="blq${sel ? ' sel' : ''}" d="${cuerpo}" fill="none" stroke-width="3"/>${tapa}${extra}${boq}${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, j) => `<text text-anchor="middle" y="${ty + 19 * (j + 1)}">${esc(s)}</text>`).join('')}`, -110, ty - 20, 220, 24 + 19 * lt.length)}</g>`;
+  if (k === 'pres') extra = `<path class="ic" d="M0 ${-H}V${-H - 8}"/><circle class="ic" cx="0" cy="${-H - 16}" r="8" style="fill:#fff"/><path class="ic" d="M0 ${-H - 16}L4 ${-H - 20}"/>`;
+  const dot = tqNivAct === b.id ? `<circle cx="${W}" cy="${yS}" r="8" style="fill:#1565c0;stroke:#fff;stroke-width:2;pointer-events:none"/>` : '';
+  return `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect x="${-W - 6}" y="${-H - 6}" width="${2 * W + 12}" height="${2 * H + 12}" fill="transparent"/>${liq}<path class="blq${sel ? ' sel' : ''}" d="${cuerpo}" style="fill:none" stroke-width="3"/>${tapa}${extra}${dot}${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, j) => `<text text-anchor="middle" y="${ty + 19 * (j + 1)}">${esc(s)}</text>`).join('')}`, -110, ty - 20, 220, 24 + 19 * lt.length)}</g>`;
 }
 function hojaTanque(b) {
-  const q = tqDatos(b), k = tqTipo(b), tit = b.eq;
+  const q = tqDatos(b), k = tqTipo(b);
   const opt = (l, v) => l.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
   return `<div class="card"><h3>Datos del tanque</h3>
     <div class="info">${k === 'ab' ? 'Tanque totalmente abierto: la superficie del líquido está a la presión atmosférica.' : k === 'resp' ? 'Tanque cerrado con respiradero: la superficie del líquido queda a la presión atmosférica.' : 'Tanque cerrado y presurizado: escribe la presión que hay sobre el líquido.'}</div>
-    <label class="campo">Nivel del líquido sobre la conexión (m)<input data-tq="nivel" inputmode="decimal" value="${esc(q.nivel)}" placeholder="opcional"></label>
     ${k === 'pres' ? `<label class="campo">Presión sobre el líquido (manométrica)<span style="white-space:nowrap"><input data-tq="P" inputmode="decimal" value="${esc(q.P)}" style="width:100px"> <select data-tq="uP" style="width:80px">${opt(UP_TQ, q.uP)}</select></span></label>` : ''}
-    <label class="campo">Conexión en el fondo (entrada/salida)<select data-tq="ent">${opt(ENTR_TQ, q.ent)}</select></label>
-    <div class="info" id="tqk">K de la conexión = <b>${kTanque(b)}</b> (cuando el fluido sale del tanque hacia la tubería). Si la tubería llega al tanque, la pérdida de salida es K = 1,0.</div></div>`;
+    <div class="info">Une una corriente al tanque en el lugar que quieras (costado, fondo…). En la unión aparece un puntito: tócalo para elegir el tipo de entrada. El nivel del agua se baja o se sube manteniendo presionado sobre el agua y arrastrando (es solo visual).</div></div>`;
 }
 function enlazaTanque(b) {
-  const h = $('#hoja'), q = tqDatos(b);
-  h.addEventListener('input', e => { const k = e.target.dataset.tq; if (!k || e.target.tagName === 'SELECT') return; q[k] = e.target.value; R = null; guardar(); });
-  h.addEventListener('change', e => { const k = e.target.dataset.tq; if (!k) return; q[k] = e.target.value; R = null; guardar(); const z = $('#tqk'); if (z) z.innerHTML = `K de la conexión = <b>${kTanque(b)}</b> (cuando el fluido sale del tanque hacia la tubería). Si la tubería llega al tanque, la pérdida de salida es K = 1,0.`; lienzo(); });
+  const h = $('#hoja'), q = tqDatos(b), pi = h.oninput, pc = h.onchange;
+  h.oninput = e => { if (pi) pi(e); const k = e.target.dataset.tq; if (!k || e.target.tagName === 'SELECT') return; q[k] = e.target.value; R = null; guardar(); lienzo(); };
+  h.onchange = e => { if (pc) pc(e); const k = e.target.dataset.tq; if (!k) return; q[k] = e.target.value; R = null; guardar(); lienzo(); };
 }
+function hojaConexionTq(ref) {
+  const [i, kk] = ref.split(':'), s = D.corr[+i], b = s && bl(kk === 'a' ? s.a : s.de); if (!b) return;
+  if (kk === 'a') return hoja(`<h2>Conexión con ${esc(b.n)}</h2><div class="info">La corriente «${esc(s.n)}» descarga dentro del tanque: la pérdida de salida es K = 1,0 y no depende de la forma de la conexión.</div><button class="btn" data-d="cerrar">Cerrar</button>`);
+  hoja(`<h2>Entrada desde ${esc(b.n)}</h2><label class="campo">Tipo de entrada<select data-tqs="1"><option value="">— elegir —</option>${ENTR_TQ.map(o => `<option value="${esc(o)}"${o === s.tqe ? ' selected' : ''}>${esc(nomEntr(o))}</option>`).join('')}</select></label><div class="info" id="tqk">${s.tqe ? `${esc(nomEntr(s.tqe))} · K = <b>${kEntr(s.tqe)}</b>` : 'Elige el tipo de entrada para ver su K.'}</div><button class="btn" data-d="cerrar">Cerrar</button>`);
+  $('#hoja').onchange = e => { if (e.target.dataset.tqs == null) return; s.tqe = e.target.value || undefined; R = null; guardar(); $('#tqk').innerHTML = s.tqe ? `${esc(nomEntr(s.tqe))} · K = <b>${kEntr(s.tqe)}</b>` : 'Elige el tipo de entrada para ver su K.'; lienzo(); };
+}
+/* mantener presionado sobre el agua: aparece un puntito y se arrastra para subir o bajar el nivel */
+document.addEventListener('pointerdown', e => {
+  const z = e.target.closest && e.target.closest('#diag [data-nv]'); if (!z || modo) return;
+  const g = z.closest('[data-b]'), b = g && bl(+g.dataset.b); if (!b) return;
+  clearTimeout(tqHold && tqHold.t);
+  tqHold = { x: e.clientX, y: e.clientY, t: setTimeout(() => { tqHold.on = true; arr = null; tqNivAct = b.id; lienzo(); }, 380), b };
+}, true);
+addEventListener('pointermove', e => {
+  if (!tqHold) return;
+  if (!tqHold.on) { if (Math.hypot(e.clientX - tqHold.x, e.clientY - tqHold.y) > 8) { clearTimeout(tqHold.t); tqHold = null; } return; }
+  const b = tqHold.b, p = enLienzo(e), [, by] = P(b.x, b.y);
+  tqDatos(b).niv = Math.max(.05, Math.min(.95, (by + TQ_H - p.y) / (2 * TQ_H))); lienzo();
+});
+const finNivel = () => { if (!tqHold) return; clearTimeout(tqHold.t); const on = tqHold.on; tqHold = null; tqNivAct = 0; if (on) { guardar(); lienzo(); } };
+addEventListener('pointerup', finNivel); addEventListener('pointercancel', finNivel);
 const esCodoE = n => /^Codo/.test(n);
+/* nombre con numeración propia: Tubería 1, Tubería 2…; Codo 1 de 90°, Codo 2 de 90°, Codo 1 de 45°…; otros equipos: nombre (1), (2)… */
+const fmtNombre = (nom, k) => esTubo(nom) ? `Tubería ${k}` : /^Codo de /.test(nom) ? nom.replace(/^Codo de /, `Codo ${k} de `) : `${nom} (${k})`;
+function nombreNuevo(nom) {
+  const re = new RegExp('^' + fmtNombre(nom, '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('@@', '(\\d+)') + '$');
+  let m = 0; D.bloques.forEach(z => { const r = re.exec(z.n || ''); if (r && +r[1] > m) m = +r[1]; });
+  return fmtNombre(nom, m + 1);
+}
 const esAcc = n => (['valv', 'codo'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n)) && !esCodoE(n);
 const tuboB = b => !!(b.eq && esTubo(b.eq));
 /* medio ancho y medio alto del bloque en pantalla: el tubo es largo y delgado */
-const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : [28, 28];
+const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : tanqueB(b) ? [TQ_W, TQ_H] : [28, 28];
 const inv = (X, Y) => ancho() ? [Y, X / 1.5] : [X, Y];
 const rad = t => (t.ang || 0) * Math.PI / 180;
 const dirT = t => [Math.cos(rad(t)), Math.sin(rad(t))];
@@ -194,7 +241,7 @@ function accTanques(t) {
   const rp = repTramo(t.id), dentro = id => !!id && repTramo(id) === rp, r = [];
   D.corr.forEach(c => {
     const de = bl(c.de), a = bl(c.a);
-    if (de && tanqueB(de) && dentro(c.a)) r.push({ n: `Conexión de ${de.n}`, eq: tqDatos(de).ent });
+    if (de && tanqueB(de) && dentro(c.a) && c.tqe) r.push({ n: `Entrada desde ${de.n}`, eq: c.tqe });
     if (a && tanqueB(a) && dentro(c.de)) r.push({ n: `Salida hacia ${a.n}`, eq: 'Salida a tanque' });
   });
   return r;
@@ -912,6 +959,7 @@ function lienzo() {
   /* puertos: entradas por izquierda o arriba, salidas por derecha o abajo; en un mismo lado se reparten */
   const lados = {}, puerto = new Map();
   const reg = (b, pt, ent, key) => {
+    if (tanqueB(b) && key[0] !== 'e') { const s = D.corr[+key.slice(1)], off = s && s.tqp && s.tqp[key[0]]; if (off) { const p = tqPuerto(b, off), [bx, by] = P(b.x, b.y); puerto.set(key, { hor: p.L === 'l' || p.L === 'r', sg: p.L === 'l' || p.L === 't' ? -1 : 1, k: 0, q: [bx + p.q[0], by + p.q[1]] }); return; } }
     if (tuboB(b)) {
       const e = finTubo(b, ent ? 'l' : 'r'), [c, sn] = dirT(b);
       const L = Math.abs(c) >= Math.abs(sn) ? ((ent ? c > 0 : c < 0) ? 'l' : 'r') : ((ent ? sn > 0 : sn < 0) ? 't' : 'b');
@@ -941,6 +989,7 @@ function lienzo() {
     giro.set(key, haciaBloque ? ang : (ang + 180) % 360);
     const d = 'M' + (haciaBloque ? pts : [...pts].reverse()).map(p => p.join(' ')).join('L');
     lineas += `<path class="${cls}${extra}" d="${d}" ${haciaBloque ? `marker-end="url(#p-${extra.includes('en') ? 'e' : cls})"` : ''}/><path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>`;
+    if (key[0] !== 'e') { const ii = +key.slice(1), sx = D.corr[ii], bb = sx && bl(key[0] === 'a' ? sx.a : sx.de); if (bb && tanqueB(bb)) lineas += tqPunto(sx, key[0], puerto.get(key), ii); }
   };
   D.corr.forEach((s, i) => {
     const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y), k = completa(i) ? 'm' : 'n', enl = a && b;
@@ -995,11 +1044,14 @@ function lienzo() {
     } else if (tuboB(b)) {
       const [hw] = semi(b), r = rad(b), ang = b.ang || 0, tr = ang > 90 && ang <= 270 ? 180 : 0;
       /* datos que el usuario marcó en "Mostrar" (caudal, Reynolds, f), debajo de la tubería */
-      const lt = window.Tuberias ? Tuberias.etiquetas(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
+      const lt0 = window.Tuberias ? Tuberias.etiquetas(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
+      const tipoN = EQ[b.eq].n, mt = /^(.*?)\s+(Cédula \d+)$/.exec(tipoN), vert = Math.abs(Math.cos(r)) < Math.abs(Math.sin(r));
+      const cab = vert && mt ? [mt[1], `${mt[2]} (${b.n})`] : [`${tipoN} (${b.n})`], nom = window.Tuberias ? Tuberias.nominal(b) : '';
+      const resto = [...(nom ? [nom] : []), ...lt0], nl = cab.length + resto.length;
       const ex = Math.abs(hw * Math.cos(r)) + 24, ey = Math.abs(hw * Math.sin(r)) + 50;
-      minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey); minY = Math.min(minY, y - ey - 19 * lt.length); maxY = Math.max(maxY, y + ey);
-      const ty = -ext - 10 - 19 * lt.length;
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (k + 1)}">${esc(s)}</text>`).join('')}`, -90, ty - 20, 180, 24 + 19 * lt.length)}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
+      minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey - 19 * nl); maxY = Math.max(maxY, y + ey);
+      const ty = -ext - 10 - 19 * (nl - 1);
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text class="nom" text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${esc(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
@@ -1562,7 +1614,7 @@ function colocar(c, b, ent, arriba) {
 }
 function nuevaCorriente(de, a, px, py) { let k = 1; while (D.corr.some(s => s.n === String(k))) k++; D.corr.push({ n: String(k), de, a, px: Math.round(px), py: Math.round(py), F: '', T: '', x: D.comps.map(() => ''), vap: false }); }
 /* bloque bajo el punto (coordenadas guardadas) */
-const cerca = (x, y, menos) => D.bloques.find(b => { const [a, c] = P(b.x, b.y), [d, e] = P(x, y), [hw, hh] = semi(b); return !b.tren && !b.en && b.id !== menos && (tuboB(b) ? (([u, v]) => Math.abs(u) < hw + 30 && Math.abs(v) < hh + 30)(pLoc(b, { x: d, y: e })) : Math.hypot(a - d, c - e) < 55); });
+const cerca = (x, y, menos) => D.bloques.find(b => { const [a, c] = P(b.x, b.y), [d, e] = P(x, y), [hw, hh] = semi(b); return !b.tren && !b.en && b.id !== menos && (tuboB(b) ? (([u, v]) => Math.abs(u) < hw + 30 && Math.abs(v) < hh + 30)(pLoc(b, { x: d, y: e })) : tanqueB(b) ? Math.abs(a - d) < hw + 30 && Math.abs(c - e) < hh + 30 : Math.hypot(a - d, c - e) < 55); });
 function conectar(s, x, y) {
   if (s.tren) return false;
   const b = cerca(x, y, s.de || s.a); if (!b || s.de && s.a) return false;
@@ -1570,12 +1622,15 @@ function conectar(s, x, y) {
   const entra = !!s.de || !s.a && (Math.hypot(dx, dy) > 8 ? (horiz ? dx < 0 : dy < 0) : !hayEntrada);
   if (entra) s.a = b.id; else s.de = b.id;
   if (s.de && s.a) { const o = bl(s.de), d = bl(s.a); s.px = Math.round((o.x + d.x) / 2 + 80); s.py = Math.round((o.y + d.y) / 2); }
-  else colocar(s, b, entra, !horiz);
+  else if (!(tanqueB(b) && (puntoTq(s, entra ? 'a' : 'd', b, [X, Y]), colocarTq(s, b, entra ? 'a' : 'd')))) colocar(s, b, entra, !horiz);
+  if (s.de && s.a && tanqueB(b)) puntoTq(s, entra ? 'a' : 'd', b, [X, Y]);
   return true;
 }
 $('#diag').addEventListener('pointerdown', pdPaleta); $('#side').addEventListener('pointerdown', pdPaleta);
 function pdPaleta(e) {
   if (toques.size > 1) return;
+  const tc = e.target.closest('[data-tqc]');
+  if (tc) { e.preventDefault(); e.stopPropagation(); return hojaConexionTq(tc.dataset.tqc); }
   const hd = e.target.closest('[data-hl]'), hr = e.target.closest('[data-hr]');
   if (hd) {
     e.preventDefault(); const o = bl(+hd.closest('[data-b]').dataset.b);
@@ -1663,7 +1718,7 @@ addEventListener('pointerup', e => {
       D.ener.push({ n: 'Q' + k, b: 0, px: x, py: y, Q: '' }); conectarE(D.ener[D.ener.length - 1], x, y);
     } else if (a.tipo === 'tren') crearTren(+$('#nefectos').value, movio ? [x, y] : null);
     else if (a.tipo.startsWith('eq:')) { const nom = a.tipo.slice(3); if (EQ[nom]) {
-        const nb = { id: D.id++, n: `${nom} ${D.id - 1}`, t: tipoEq(nom), eq: nom, x, y };
+        const nb = { id: D.id++, n: nombreNuevo(nom), t: tipoEq(nom), eq: nom, x, y };
         if (esTubo(nom)) nb.len = 160;
         if (movio && esCodoE(nom)) { const p = enLienzo(e), j = unirCodo(nb, p); if (j === null) { const c = puntaCerca(p); if (c) { nb.en = c.t.id; nb.ext = c.ext; nb.rot = ((c.t.ang || 0) + (c.ext === 'l' ? 180 : 0)) % 360; } } else if (j !== 'ok') avisoPal(j); }
         else if (movio && esAcc(nom)) { const p = enLienzo(e), tb = tuboBajo(p); if (tb) { nb.en = tb.id; nb.dx = Math.round(pLoc(tb, p)[0]); } }
@@ -1680,7 +1735,7 @@ addEventListener('pointerup', e => {
     const [x, y] = punto(e), [u, v] = P(x, y), destino = cerca(x, y, a.b ? a.o.id : 0);
     if (a.e) { if (destino) { a.o.b = destino.id; colocar(a.o, destino, true, true); } return cambio(); }
     if (!a.b && destino) { a.o.a = destino.id; if (a.o.de === destino.id) a.o.de = 0; }
-    else if (a.b && destino) { nuevaCorriente(a.o.id, destino.id, (a.o.x + destino.x) / 2 + 60, (a.o.y + destino.y) / 2); }
+    else if (a.b && destino) { nuevaCorriente(a.o.id, destino.id, (a.o.x + destino.x) / 2 + 60, (a.o.y + destino.y) / 2); const ns = D.corr[D.corr.length - 1]; if (tanqueB(destino)) puntoTq(ns, 'a', destino, [u, v]); if (tanqueB(a.o) && a.p0) puntoTq(ns, 'd', a.o, [a.p0.x, a.p0.y]); }
     else if (a.b) { const c = D.corr.find(c => { const [m, n] = P(c.px, c.py); return Math.hypot(m - u, n - v) < 40; }); if (c) { c.de = a.o.id; if (c.a === a.o.id) c.a = 0; } }
     return cambio();
   }

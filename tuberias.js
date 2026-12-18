@@ -458,5 +458,11 @@ function enlazar(root, b, guardar, ctx) {
 }
 
 /* ---------- 5. API ---------- */
-window.Tuberias = { abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
+/* diámetro nominal para el rótulo del diagrama: pulgadas y milímetros */
+function nominal(b) {
+  const d = datosDe(b), tb = T[d.tabla], e = tb && tb.etq && tb.etq[+d.tam]; if (!e) return '';
+  const m = /^(.*?)\s*\(DN (\d+)\)$/.exec(e);
+  return m ? `Diámetro nominal ${m[1]} (${m[2]} mm)` : `Tamaño ${e}`;
+}
+window.Tuberias = { nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
 })();
