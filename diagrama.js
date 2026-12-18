@@ -10,34 +10,51 @@ const tubo = (txt, n, info) => ({ n, info, vb: '-24 -16 48 32', w: 62, h: 38, sv
 const pr = (n, d, info, extra = '') => ({ n, info, svg: trazo(d) + extra });
 const CATS = [['todo', 'Mostrar todo'], ['reac', 'Reactores'], ['sepa', 'Separadores'], ['aju', 'Ajuste'], ['tubo', 'Tuberías'], ['mezc', 'Mezcladores'], ['valv', 'Válvulas'], ['codo', 'Codos'], ['otro', 'Otros'], ['bomb', 'Bombas']];
 /* { t } = equipo que ya funciona en el diagrama; el resto son "próximamente" hasta que se coloquen en el área de trabajo */
+const lbl = t => `<text class="ict" y="15" text-anchor="middle" style="font-size:9px">${t}</text>`;
+const VALV = 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4';
+const MARI = 'M-14-6H14M-14 6H14M0-6V-11M-4-11H4';
+const RET = 'M-8-7V7L6 0ZM6-7V7M-14 0H-8M6 0H14';
+const ECOD = 'M-14-6H6V14M-14 6H-6V14';
+const ETEE = 'M-14-6H14M-14 6H-6V14M14 6H6V14';
+const entr = (n, info, d, t) => pr(n, 'M-10-13V13M' + d, info, t ? lbl(t) : '');
 const PAL = {
   reac: [{ t: 'rea' }, pr('Reactor CSTR', 'M-9-9V7Q-9 12 0 12Q9 12 9 7V-9M0-13V5M-5 5H5', 'Tanque agitado de mezcla completa'), pr('Reactor PFR', 'M-14-5H14V5H-14ZM-9-5V5M-3-5V5M3-5V5M9-5V5', 'Reactor tubular de flujo pistón'), pr('Reactor por lotes', 'M-8-11H8V7Q8 12 0 12Q-8 12-8 7ZM-4-3Q0-6 4-3Q0 0-4 3Q0 6 4 3', 'Reactor discontinuo (batch)')],
   sepa: [{ t: 'sep' }, { t: 'col' }, { t: 'eva' }, { t: 'tren' }, pr('Decantador', 'M-10-7H10Q14-7 14 0Q14 7 10 7H-10Q-14 7-14 0Q-14-7-10-7ZM-17 0H-14', 'Separa dos líquidos inmiscibles', '<path class="ic" d="M-12 2H12" stroke-dasharray="3 2"/>'), pr('Filtro', 'M-11-9H11V9H-11ZM-11 9L11-9M-11 3L-3-9M3 9L11 1', 'Separa sólido de líquido')],
   aju: [{ t: 'bal' }, pr('Ajustador', 'M-9 0a9 9 0 1018 0a9 9 0 10-18 0M-6 6L6-6M6-6H1M6-6V-1', 'Varía una variable hasta cumplir una especificación')],
-  tubo: [tubo('C40', 'Acero C-40', 'Acero comercial, cédula 40'), tubo('C80', 'Acero C-80', 'Acero comercial, cédula 80'), tubo('C160', 'Acero C-160', 'Acero comercial, cédula 160'), tubo('40S', 'Inox. 40S', 'Acero inoxidable, cédula 40S'), tubo('Gal', 'Galvanizado', 'Acero galvanizado'), tubo('HF', 'Hierro fundido', 'Hierro fundido'), tubo('HD', 'Hierro dúctil', 'Hierro dúctil'), tubo('PVC40', 'PVC C-40', 'PVC, cédula 40'), tubo('PVC80', 'PVC C-80', 'PVC, cédula 80'), tubo('Cu', 'Cobre tipo L', 'Cobre, tipo L'), tubo('PE', 'Polietileno', 'Polietileno de alta densidad (HDPE)'), tubo('Conc', 'Concreto', 'Concreto')],
+  tubo: [tubo('C40', 'Acero comercial Cédula 40', 'Acero comercial Cédula 40'), tubo('C80', 'Acero comercial Cédula 80', 'Acero comercial Cédula 80'), tubo('G1', 'Tubo G1 (OD y espesor)', 'Tubo G1 (OD y espesor)'), tubo('G2', 'Tubo G2 (OD, t, ID)', 'Tubo G2 (OD, t, ID)'), tubo('G3', 'Tubo G3 (con presión)', 'Tubo G3 (con presión)'), tubo('Cu K', 'Cobre tipo K', 'Cobre tipo K'), tubo('HD', 'Hierro dúctil', 'Hierro dúctil')],
   mezc: [{ t: 'mez' }, pr('Divisor', 'M-12 0H0M0 0L12-8M0 0H12M0 0L12 8', 'Divide una corriente en varias'), pr('Mezclador estático', 'M-14-5H14V5H-14ZM-10 5L-5-5M-5 5L0-5M0 5L5-5M5 5L10-5', 'Mezclador en línea sin partes móviles')],
   valv: [
-    pr('Compuerta', 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4', 'Válvula de compuerta (gate)'),
-    pr('Globo', 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4', 'Válvula de globo', '<circle class="ic" r="3.5"/>'),
-    pr('Bola', 'M-10-7V7L0 0ZM10-7V7L0 0ZM-14 0H-10M10 0H14M0 0V-10M-4-10H4', 'Válvula de bola', '<circle class="ic" r="6"/>'),
-    pr('Mariposa', 'M-14-6H14M-14 6H14M0-6V-11M-4-11H4', 'Válvula de mariposa', '<ellipse class="ic" rx="2.5" ry="6"/>'),
-    pr('Retención', 'M-8-7V7L6 0ZM6-7V7M-14 0H-8M6 0H14', 'Válvula de retención (check)'),
-    pr('Control', 'M-10-5V5L0 0ZM10-5V5L0 0ZM-14 0H-10M10 0H14M0 0V-6M-6-6A6 6 0 0 1 6-6Z', 'Válvula de control con actuador'),
-    pr('Seguridad', 'M0 12V3M-7 3H7L0-5ZM0-5V-7L-3-8.5L3-11.5L-3-13', 'Válvula de seguridad / alivio')],
+    pr('Globo, abierta', VALV, 'Válvula de globo — totalmente abierta', '<circle class="ic" r="3.5"/>'),
+    pr('Ángulo, abierta', 'M-10-6V6L0 0ZM-6 10H6L0 0ZM-14 0H-10M0 10V14M0 0V-10M-4-10H4', 'Válvula de ángulo — totalmente abierta'),
+    pr('Compuerta, abierta', VALV, 'Válvula de compuerta — totalmente abierta'),
+    pr('Compuerta ¾', VALV, 'Válvula de compuerta — abierta ¾', lbl('¾')),
+    pr('Compuerta ½', VALV, 'Válvula de compuerta — abierta ½', lbl('½')),
+    pr('Compuerta ¼', VALV, 'Válvula de compuerta — abierta ¼', lbl('¼')),
+    pr('Retención oscilante', RET, 'Válvula de retención — tipo oscilante', '<circle class="ic" cx="-8" cy="-7" r="1.6"/>'),
+    pr('Retención de bola', RET, 'Válvula de retención — tipo bola', '<circle class="ic" cx="-1" cy="0" r="2.5"/>'),
+    pr('Mariposa 2–8 in', MARI, 'Válvula de mariposa — totalmente abierta, 2–8 in', '<ellipse class="ic" rx="2.5" ry="6"/>' + lbl('2–8')),
+    pr('Mariposa 10–14 in', MARI, 'Válvula de mariposa — totalmente abierta, 10–14 in', '<ellipse class="ic" rx="2.5" ry="6"/>' + lbl('10–14')),
+    pr('Mariposa 16–24 in', MARI, 'Válvula de mariposa — totalmente abierta, 16–24 in', '<ellipse class="ic" rx="2.5" ry="6"/>' + lbl('16–24')),
+    pr('Pie, disco de vástago', 'M0-14V6M-6-2H6L0 6ZM-8 8V13H8V8', 'Válvula de pie — tipo disco de vástago'),
+    pr('Pie, disco de bisagras', 'M0-14V-2M-6-2H6L0 6ZM-8 8V13H8V8', 'Válvula de pie — tipo disco de bisagras', '<circle class="ic" cx="-6" cy="-2" r="1.6"/>')],
   codo: [
-    pr('Codo 90°', 'M-14-6H6V14M-14 6H-6V14', 'Codo de 90°, radio corto'),
-    pr('Codo 90° largo', 'M-14-6H-4Q6-6 6 4V14M-14 6H-8Q-6 6-6 8V14', 'Codo de 90°, radio largo'),
-    pr('Codo 45°', 'M-14-6H-4L12 10M-14 6H-8L2 16', 'Codo de 45°'),
-    pr('Tee', 'M-14-6H14M-14 6H-6V14M14 6H6V14', 'Tee (derivación a 90°)'),
-    pr('Retorno 180°', 'M-14-10H0A10 10 0 010 10H-14M-14-4H0A4 4 0 010 4H-14', 'Retorno de 180°'),
-    pr('Reducción', 'M-14-8H-2L8-4H14M-14 8H-2L8 4H14', 'Reducción de diámetro'),
-    pr('Ampliación', 'M-14-4H-8L2-8H14M-14 4H-8L2 8H14', 'Ampliación de diámetro')],
+    pr('Codo de 90°', ECOD, 'Codo de 90°'),
+    pr('Codo de 90° y radio largo', 'M-14-6H-4Q6-6 6 4V14M-14 6H-8Q-6 6-6 8V14', 'Codo de 90° y radio largo'),
+    pr('Codo de 45°', 'M-14-6H-4L12 10M-14 6H-8L2 16', 'Codo de 45°'),
+    pr('Codo de 90° para calle', 'M-14-3H-10V-6H6V14M-14 3H-10V6H-6V14', 'Codo de 90° para calle'),
+    pr('Codo de 45° para calle', 'M-14-3H-10V-6H-4L12 10M-14 3H-10V6H-8L2 16', 'Codo de 45° para calle'),
+    pr('Codo de retorno', 'M-14-10H0A10 10 0 010 10H-14M-14-4H0A4 4 0 010 4H-14', 'Codo de retorno (180°)'),
+    pr('Te, flujo por la línea principal', ETEE, 'Te — flujo por la línea principal', '<path class="ic" d="M-10 0H10M6-3L10 0L6 3"/>'),
+    pr('Te, flujo por la ramificación', ETEE, 'Te — flujo por la ramificación', '<path class="ic" d="M-10 0H0V10M-3 6L0 10L3 6"/>')],
   otro: [{ t: 'cal' },
     pr('Intercambiador', 'M-12-8H12V8H-12ZM-12-3H12M-12 3H12M-8-8V8M8-8V8', 'Intercambiador de calor de tubos y coraza'),
     pr('Tanque', 'M-12-6H12Q15-6 15 0Q15 6 12 6H-12Q-15 6-15 0Q-15-6-12-6ZM-8 6V12M8 6V12M-11 12H-5M5 12H11', 'Tanque de almacenamiento'),
     pr('Compresor', 'M-10-9L10-4V4L-10 9ZM-14 0H-10M10 0H14', 'Compresor de gas'),
     pr('Turbina', 'M-10-4L10-9V9L-10 4ZM-14 0H-10M10 0H14', 'Turbina de gas o vapor'),
-    pr('Orificio', 'M-14-6H14M-14 6H14M0-6V-2M0 2V6M-6-6V-11M6-6V-11', 'Medidor de caudal de orificio')],
+    pr('Orificio', 'M-14-6H14M-14 6H14M0-6V-2M0 2V6M-6-6V-11M6-6V-11', 'Medidor de caudal de orificio'),
+    entr('Entrada con bordes cuadrados', 'Entrada con bordes cuadrados', '-10-4H14M-10 4H14'),
+    entr('Entrada achaflanada', 'Entrada achaflanada', '-10-9L-4-4H14M-10 9L-4 4H14'),
+    ...['0', '0.02', '0.04', '0.06', '0.10'].map(r => entr('Entrada redond. r/D₂ = ' + r, 'Entrada redondeada (r/D2 = ' + r + ')', '-10-9Q-6-4 0-4H14M-10 9Q-6 4 0 4H14'))],
   bomb: [
     pr('Centrífuga', 'M-9 2a9 9 0 1018 0a9 9 0 10-18 0M0-7V-12H14M-14 2H-9M-4-3L5 2L-4 7', 'Bomba centrífuga'),
     pr('De engranes', 'M-12-8H12V8H-12ZM-8 0a4 4 0 108 0a4 4 0 10-8 0M0 0a4 4 0 108 0a4 4 0 10-8 0', 'Bomba de engranes (desplazamiento positivo)'),
