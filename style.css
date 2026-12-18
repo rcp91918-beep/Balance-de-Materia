@@ -433,3 +433,23 @@ body.sintop #btop svg{transform:rotate(180deg)}
 #diag[data-tab=sim] #lz{height:calc(100% - 56px)!important}
 #side{padding-bottom:26px}#pal.lat{margin-bottom:4px!important}
 #msgs{bottom:62px!important}
+
+/* ---------- v3.9 ---------- */
+/* los tres botones de arriba del menú, alineados con los demás */
+#side .pill:has(.est),#side .pill:has(.est):not(:disabled){padding:6px 10px!important;margin:0!important;text-align:left}
+/* corriente de energía: naranja vivo */
+path.en:not(.flu),path.en.m,path.en.n{stroke:#ff6a00!important}
+.flu.en,.flu.en.m,.flu.en.n{fill:#ff8a1f!important;stroke:#c2570c!important;stroke-width:2}
+g[data-e] text.tm,g[data-e] text.tn,#lz .tq{fill:#e8590c!important}
+/* paleta sin botones repetidos */
+#pal .acciones{display:none}
+/* barra de estado: se oculta hacia abajo */
+#estbar .der button[data-d=estoc]{font-size:20px}
+#best{display:none;position:fixed;right:14px;bottom:20px;z-index:8;width:36px;height:28px;border:1px solid var(--borde);border-radius:8px;background:var(--panel);color:var(--texto);font-size:18px;line-height:1}
+#diag.sinest #estbar{display:none!important}
+#diag[data-tab=sim].sinest #best{display:block}
+#diag.sinest #lz{padding-bottom:0}
+/* noche con el diagrama en blanco */
+:root[data-lienzo=blanco][data-tema=noche] #diag[data-tab=sim] :is(#lz,#pal,.zoom){--fondo:#f3f4f6;--lienzo:#fff;--panel:#fff;--barra:#e5e7eb;--boton:#f0f2f5;--activo:#cbd0d8;--borde:#c9ced6;--texto:#1f2937;--suave:#6b7280;--fuerte:#4b5563;--azul:#1565c0;--rojo:#c62828;--dato:#0a6cff;color-scheme:light}
+:root[data-lienzo=blanco][data-tema=noche] #diag[data-tab=sim] #lz{background:#fff}
+#side .pill:has(.est){font-size:13.5px;gap:0}#side #bmod{letter-spacing:-.2px}
