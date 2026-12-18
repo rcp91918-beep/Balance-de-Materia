@@ -357,63 +357,106 @@ const opt = (arr, sel) => arr.map(([v, tx]) => `<option value="${v}"${String(v) 
 const vacia = v => String(v ?? '').trim() === '';
 const diamDe = d => { const t = T[d.tabla], f = t && t.filas[+d.tam]; let D = f ? f[t.idIdx] / 1000 : NaN; if (!vacia(d.Di) && isFinite(nv(d.Di))) D = nv(d.Di) / 1000; return D; };
 const num4 = v => v.toLocaleString('es', { maximumFractionDigits: 4 });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* valores por defecto de una tubería; b.tub guarda lo que el usuario cambió */
+const defTub = b => { const tabla = tablaDe(b.eq); return { tabla, tam: 0, L: '10', Q: '', z: '0', eps: T[tabla].eps, K: '0', rho: '998', mu: '0.00102', Di: '', ver: { Q: false, Re: false, f: false } }; };
+const datosDe = b => Object.assign(defTub(b), b.tub || {});
+/* diámetro interior (m) de una tubería, aunque no se haya abierto su hoja */
+const diametro = b => { const d = datosDe(b); return T[d.tabla] ? diamDe(d) : NaN; };
+/* unidad en la que se escribe y se muestra el caudal (el caudal se guarda siempre en m³/h) */
+const unidadQ = (d, ctx) => { const l = ctx && ctx.unidades ? ctx.unidades() : null; return l ? (l.includes(d.uQ) ? d.uQ : l[0]) : 'm³/h'; };
 /* accesorios enganchados a la tubería, con su K (los que no tienen dato no suman) */
 function accesorios(d, ctx) {
   const Dmm = diamDe(d) * 1000;
-  const lista = (ctx && ctx.accs ? ctx.accs() : []).map(a => { const k = kAcc(a.eq, Dmm); return { ...a, k: k == null ? null : k * (a.mitad ? .5 : 1) }; });
+  const lista = (ctx && ctx.accs ? ctx.accs() : []).map(a => ({ ...a, k: kAcc(a.eq, Dmm) }));
   const auto = lista.reduce((t, a) => t + (a.k || 0), 0), extra = isFinite(nv(d.K)) ? nv(d.K) : 0;
   return { lista, auto, extra, total: auto + extra };
 }
 function htmlAcc(d, ctx) {
   const a = accesorios(d, ctx), n = a.lista.length;
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const filas = a.lista.map(x => `<tr><td>${esc(x.n)}${x.mitad ? ' (½ en cada tubería)' : ''}</td><td>${x.k == null ? 'sin K' : 'K = ' + num4(x.k)}</td></tr>`).join('');
+  const filas = a.lista.map(x => `<tr><td>${esc(x.n)}</td><td>${x.k == null ? 'sin K' : 'K = ' + num4(x.k)}</td></tr>`).join('');
   const tramo = ctx && ctx.tramo ? ctx.tramo() : 1;
-  return `${tramo > 1 ? `<div class="info">Esta tubería es parte de un tramo de ${tramo} tuberías unidas con codos. Las corrientes se conectan solo en los extremos del tramo; aquí solo se escriben longitud, elevación y accesorios.</div>` : ''}
+  return `${tramo > 1 ? `<div class="info">Esta tubería es parte de un tramo de ${tramo} tuberías unidas con codos. Las corrientes se conectan solo en los extremos del tramo; aquí solo se escriben longitud, elevación y accesorios. Cada codo entre dos tuberías se cuenta una sola vez, en la más delgada.</div>` : ''}
     <div class="info"><b>Accesorios enganchados: ${n}</b> · ΣK total = ${num4(a.total)}${a.extra ? ` (${num4(a.auto)} de accesorios + ${num4(a.extra)} adicional)` : ''}${n ? `<table>${filas}</table>` : ''}</div>`;
 }
+/* caudal (m³/h): el escrito, o el de la corriente de entrada del tramo (flujo másico / densidad) */
+function caudalDe(d, ctx, sinSim) {
+  if (!vacia(d.Q)) return { Qh: nv(d.Q), origen: '' };
+  const f = ctx && (sinSim ? ctx.caudalR : ctx.caudal), kg = f ? f() : null, rho = nv(d.rho);
+  return kg != null && rho > 0 ? { Qh: kg / rho, origen: ' (de la corriente)' } : { Qh: null, origen: '' };
+}
+/* caudal, velocidad, Reynolds y f de la tubería; null en lo que todavía no se puede calcular */
+function resumen(b, ctx, sinSim) {
+  const d = b.tub; if (!d || !T[d.tabla]) return null;
+  const D = diamDe(d), rho = nv(d.rho), mu = nv(d.mu), { Qh } = caudalDe(d, ctx, sinSim);
+  const r = { Qh: Qh > 0 ? Qh : null, V: null, Re: null, f: null };
+  if (!(Qh > 0 && D > 0 && rho > 0 && mu > 0)) return r;
+  r.V = Qh / 3600 / (Math.PI * D * D / 4); r.Re = rho * r.V * D / mu;
+  const f = Motor.factorFriccion(r.Re, nv(d.eps) / D); r.f = isFinite(f) ? f : null;
+  return r;
+}
+/* líneas que se dibujan junto a la tubería según lo marcado en "Mostrar" */
+function etiquetas(b, ctx) {
+  const d = b.tub, v = d && d.ver; if (!v || !(v.Q || v.Re || v.f)) return [];
+  const r = resumen(b, ctx, true) || {}, l = [];
+  if (v.Q) { const u = unidadQ(d, ctx); l.push(`Caudal ${r.Qh == null ? '?' : ctx && ctx.conv ? +(+ctx.conv(r.Qh, u, 1)).toPrecision(5) : +r.Qh.toPrecision(5)} ${u}`); }
+  if (v.Re) l.push(`Re ${r.Re == null ? '?' : Math.round(r.Re)}`);
+  if (v.f) l.push(`f ${r.f == null ? '?' : +r.f.toFixed(4)}`);
+  return l;
+}
 function formulario(b, ctx) {
-  const tabla = tablaDe(b.eq), d = b.tub = Object.assign({ tabla, tam: 0, L: '10', Q: '', z: '0', eps: T[tabla].eps, K: '0', rho: '998', mu: '0.00102', Di: '' }, b.tub || {});
-  if (!T[d.tabla]) d.tabla = tabla;
-  if (d.z == null) d.z = '0';
+  const d = b.tub = datosDe(b); d.ver = Object.assign({ Q: false, Re: false, f: false }, d.ver);
+  if (!T[d.tabla]) d.tabla = tablaDe(b.eq);
   const campo = (k, tx, ph = '') => `<label class="campo">${tx}<input data-tf="${k}" inputmode="decimal" value="${d[k]}" placeholder="${ph}"></label>`;
+  const u = unidadQ(d, ctx), campoQ = ctx && ctx.unidades
+    ? `<label class="campo">Caudal<span style="white-space:nowrap"><input data-tf="Q" inputmode="decimal" value="${vacia(d.Q) ? '' : ctx.conv(d.Q, u, 1)}" placeholder="el de la corriente" style="width:100px"> <select data-tu="Q" style="width:96px">${ctx.unidades().map(x => `<option${x === u ? ' selected' : ''}>${x}</option>`).join('')}</select></span></label>`
+    : campo('Q', 'Caudal (m³/h)');
   return `<div class="card" id="tf"><h3>Opciones de la tubería</h3>
     <label class="campo">Material<select data-tf="tabla">${opt(Object.keys(T).map(k => [k, k]), d.tabla)}</select></label>
     <label class="campo">Tamaño<select data-tf="tam">${opt(T[d.tabla].etq.map((e, i) => [i, e]), d.tam)}</select></label>
-    ${campo('Di', 'Diámetro interior (mm), opcional', 'el de la tabla')}${campo('L', 'Longitud (m)')}${campo('z', 'Elevación Δz (m): + sube, − baja', '0')}${campo('Q', 'Caudal (m³/h)', 'el de la corriente')}${campo('eps', 'Rugosidad ε (m)')}
+    ${campo('Di', 'Diámetro interior (mm), opcional', 'el de la tabla')}${campo('L', 'Longitud (m)')}${campo('z', 'Elevación Δz (m): + sube, − baja', '0')}${campoQ}${campo('eps', 'Rugosidad ε (m)')}
     <div id="tf-acc">${htmlAcc(d, ctx)}</div>
     ${campo('K', 'K adicional (manual)', '0')}${campo('rho', 'Densidad ρ (kg/m³)')}${campo('mu', 'Viscosidad μ (Pa·s)')}
+    <h3 style="margin-top:12px">Mostrar en el diagrama</h3>
+    <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label></td></tr>`).join('')}</table>
     <button class="btn" data-tf-calc="1">Calcular</button><div id="tf-res"></div></div>`;
 }
 function calcularEn(box, d, ctx) {
   const out = box.querySelector('#tf-res'), D = diamDe(d), rho = nv(d.rho);
-  const acc = accesorios(d, ctx);
-  /* caudal: el escrito, o el de la corriente de entrada del tramo (flujo másico / densidad) */
-  let Qh = vacia(d.Q) ? null : nv(d.Q), origen = '';
-  if (Qh == null) { const kg = ctx && ctx.caudal ? ctx.caudal() : null; if (kg != null && rho > 0) { Qh = kg / rho; origen = ' (de la corriente)'; } }
+  const acc = accesorios(d, ctx), { Qh, origen } = caudalDe(d, ctx, false);
   if (Qh == null) { out.innerHTML = '<div class="mal">Sin caudal: escríbelo, o conecta una corriente de entrada con flujo y simula el diagrama.</div>'; return; }
   const p = { Q: Qh / 3600, D, L: nv(d.L), eps: nv(d.eps), K: acc.total, rho, mu: nv(d.mu), dz: vacia(d.z) ? 0 : nv(d.z) };
   if (![p.Q, p.D, p.L, p.eps, p.K, p.rho, p.mu, p.dz].every(isFinite) || !(p.Q > 0 && p.D > 0 && p.rho > 0 && p.mu > 0 && p.L >= 0)) { out.innerHTML = '<div class="mal">Revisa los datos: caudal, diámetro, densidad y viscosidad deben ser mayores que 0.</div>'; return; }
-  const r = Motor.calcular(p), n = num4;
+  const r = Motor.calcular(p), n = num4, u = unidadQ(d, ctx), qv = ctx && ctx.conv ? +ctx.conv(Qh, u, 1) : Qh;
   const fila = (a, b) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
-  out.innerHTML = `<table>${fila('Caudal', n(Qh) + ' m³/h' + origen)}${fila('Diámetro interior', n(D * 1000) + ' mm')}${fila('Régimen', r.regimen + ' (Re = ' + n(r.Re) + ')')}${fila('Velocidad', n(r.V) + ' m/s')}${fila('f (Darcy)', n(r.f))}${fila('hf fricción', n(r.hf) + ' m')}${fila('hm accesorios (ΣK = ' + n(acc.total) + ')', n(r.hm) + ' m')}${fila('Pérdida (fricción + accesorios)', n(r.hL) + ' m')}${fila('Elevación Δz', n(r.dz) + ' m')}${fila('Carga total', n(r.hT) + ' m · ΔP = ' + n(r.dP / 1000) + ' kPa')}${fila('Potencia hidráulica', n(r.P_hid) + ' W')}${fila('Potencia en el eje (η = 0.75)', n(r.P_eje) + ' W')}</table>${r.hT < 0 ? '<small>Carga total negativa: la caída vence las pérdidas y no hace falta bomba (ΔP negativo = la presión aumenta).</small>' : ''}`;
+  out.innerHTML = `<table>${fila('Caudal', n(qv) + ' ' + u + origen)}${fila('Diámetro interior', n(D * 1000) + ' mm')}${fila('Régimen', r.regimen + ' (Re = ' + n(r.Re) + ')')}${fila('Velocidad', n(r.V) + ' m/s')}${fila('f (Darcy)', n(r.f))}${fila('hf fricción', n(r.hf) + ' m')}${fila('hm accesorios (ΣK = ' + n(acc.total) + ')', n(r.hm) + ' m')}${fila('Pérdida (fricción + accesorios)', n(r.hL) + ' m')}${fila('Elevación Δz', n(r.dz) + ' m')}${fila('Carga total', n(r.hT) + ' m · ΔP = ' + n(r.dP / 1000) + ' kPa')}${fila('Potencia hidráulica', n(r.P_hid) + ' W')}${fila('Potencia en el eje (η = 0.75)', n(r.P_eje) + ' W')}</table>${r.hT < 0 ? '<small>Carga total negativa: la caída vence las pérdidas y no hace falta bomba (ΔP negativo = la presión aumenta).</small>' : ''}`;
 }
 function enlazar(root, b, guardar, ctx) {
   const box = root.querySelector('#tf'); if (!box) return;
-  const d = b.tub, ver = () => { box.querySelector('#tf-acc').innerHTML = htmlAcc(d, ctx); };
-  box.addEventListener('input', e => { const k = e.target.dataset.tf; if (!k || e.target.tagName === 'SELECT') return; d[k] = e.target.value; guardar(); if (k === 'K' || k === 'Di') ver(); });
+  const d = b.tub, ver = () => { box.querySelector('#tf-acc').innerHTML = htmlAcc(d, ctx); }, redib = () => { if (ctx && ctx.redibujar) ctx.redibujar(); };
+  /* el caudal se escribe en la unidad elegida y se guarda en m³/h */
+  const poner = (k, v) => { d[k] = k === 'Q' && ctx && ctx.conv && !vacia(v) ? ctx.conv(v, unidadQ(d, ctx), 0) : v; };
+  box.addEventListener('input', e => { const k = e.target.dataset.tf; if (!k || e.target.tagName === 'SELECT') return; poner(k, e.target.value); guardar(); if (k === 'K' || k === 'Di') ver(); redib(); });
   box.addEventListener('change', e => {
-    const k = e.target.dataset.tf; if (!k) return; d[k] = e.target.value;
+    const t = e.target;
+    if (t.dataset.tv) { d.ver = { ...d.ver, [t.dataset.tv]: t.checked }; guardar(); return redib(); }
+    if (t.dataset.tu) { /* otra unidad: el número escrito se conserva y pasa a leerse en la nueva */
+      const u0 = unidadQ(d, ctx), u1 = t.value, q = box.querySelector('[data-tf=Q]');
+      if (!vacia(d.Q)) d.Q = ctx.conv(ctx.conv(d.Q, u0, 1), u1, 0);
+      d.uQ = u1; q.value = vacia(d.Q) ? '' : ctx.conv(d.Q, u1, 1); guardar(); return redib();
+    }
+    const k = t.dataset.tf; if (!k) return;
+    if (k !== 'Q') d[k] = t.value;
     if (k === 'tabla') {
       d.tam = 0; d.eps = T[d.tabla].eps;
       box.querySelector('[data-tf=tam]').innerHTML = opt(T[d.tabla].etq.map((x, i) => [i, x]), 0);
       box.querySelector('[data-tf=eps]').value = d.eps;
     }
-    guardar(); ver();
+    guardar(); ver(); redib();
   });
   box.querySelector('[data-tf-calc]').addEventListener('click', () => calcularEn(box, d, ctx));
 }
 
 /* ---------- 5. API ---------- */
-window.Tuberias = { abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc };
+window.Tuberias = { abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
 })();

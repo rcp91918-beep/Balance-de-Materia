@@ -132,17 +132,28 @@ function conTramos(f) {
     return f();
   } finally { D.corr = corr; D.bloques = bloques; D.ener = ener; }
 }
-/* accesorios enganchados a una tubería (un codo entre dos tubos cuenta la mitad en cada una) */
-const accDe = t => D.bloques.filter(a => a.en && a.eq && !tuboB(a) && (a.en === t.id || a.en2 === t.id)).map(a => ({ n: a.n, eq: a.eq, mitad: !!a.en2 }));
-/* flujo másico (kg/h) que recorre el tramo: el de su corriente de entrada ya resuelta */
-function flujoTramo(t) {
-  if (!R) simular();
+/* accesorios enganchados a una tubería. Un codo entre dos tubos se cuenta una sola vez:
+   lo lleva la tubería más delgada (si tienen el mismo diámetro, la primera que se unió al codo) */
+const accDe = t => D.bloques.filter(a => {
+  if (!a.en || !a.eq || tuboB(a)) return false;
+  if (!a.en2) return a.en === t.id;
+  if (a.en !== t.id && a.en2 !== t.id) return false;
+  const o = bl(a.en === t.id ? a.en2 : a.en); if (!o || !window.Tuberias) return a.en === t.id;
+  const dm = z => { const v = Tuberias.diametro(z); return isFinite(v) ? v : 1e9; }, d1 = dm(t), d2 = dm(o);
+  return d1 < d2 - 1e-9 || (Math.abs(d1 - d2) <= 1e-9 && a.en === t.id);
+}).map(a => ({ n: a.n, eq: a.eq }));
+/* flujo másico (kg/h) que recorre el tramo: el de su corriente de entrada ya resuelta (simula si hace falta) */
+function flujoTramo(t, simula = true) {
+  if (!R && simula) simular();
   if (!R) return null;
   const rp = repTramo(t.id), dentro = id => !!id && repTramo(id) === rp;
   const i = D.corr.findIndex(c => dentro(c.a) && !dentro(c.de));
   return i < 0 || !R[i] || !isFinite(R[i].F) ? null : R[i].F / 1000;
 }
-const ctxTubo = t => ({ accs: () => accDe(t), caudal: () => flujoTramo(t), tramo: () => grupoUnido(t).size });
+const ctxTubo = t => ({
+  accs: () => accDe(t), caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
+  unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), redibujar: () => lienzo()
+});
 /* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
    Devuelve null (no hay dos tubos cerca), 'ok' o el texto de por qué no se puede */
 function unirCodo(o, p) {
@@ -210,13 +221,14 @@ const lin = f => [v => v * f, v => v / f];
 const UNI = {
   T: { '°C': [v => v, v => v], '°F': [v => (v - 32) / 1.8, v => v * 1.8 + 32], K: [v => v - 273.15, v => v + 273.15], '°R': [v => (v - 491.67) / 1.8, v => (v + 273.15) * 1.8] },
   p: { atm: lin(1), kPa: lin(1 / 101.325), Pa: lin(1 / 101325), bar: lin(1 / 1.01325), MPa: lin(1 / .101325), psi: lin(1 / 14.6959488), inHg: lin(1 / 29.9213), mmHg: lin(1 / 760) },
-  F: { 'g/h': lin(1), 'g/s': lin(3600), 'g/min': lin(60), 'g/día': lin(1 / 24), 'kg/h': lin(1000), 'kg/s': lin(3.8e6), 'kg/min': lin(6e4), 'kg/día': lin(1000 / 24), 'lb/h': lin(453.89237), 'lb/s': lin(453.89237 * 3600), 'lb/min': lin(453.89237 * 60), 'lb/día': lin(453.89237 / 24) },
-  N: { 'mol/h': lin(1), 'mol/s': lin(3600), 'mol/min': lin(60), 'mol/día': lin(1 / 24), 'kmol/h': lin(1000), 'kmol/s': lin(3.8e6), 'kmol/día': lin(1000 / 24), 'lbmol/h': lin(453.89237), 'lbmol/s': lin(453.89237 * 3600), 'lbmol/min': lin(453.89237 * 60), 'lbmol/día': lin(453.89237 / 24) },
-  Q: { 'kJ/h': lin(1), 'kJ/min': lin(60), 'kJ/s': lin(3600), 'kJ/día': lin(1 / 24), 'MJ/h': lin(1000), W: lin(3.8), kW: lin(3600), 'kcal/h': lin(4.184), 'kcal/min': lin(251.04), 'kcal/s': lin(15062.4), 'cal/s': lin(15.0624), 'Btu/h': lin(1.055056), 'Btu/min': lin(63.30336), 'Btu/s': lin(3798.2016), hp: lin(2684.5195) } };
+  F: { 'g/h': lin(1), 'g/s': lin(3600), 'g/min': lin(60), 'g/día': lin(1 / 24), 'kg/h': lin(1000), 'kg/s': lin(3.6e6), 'kg/min': lin(6e4), 'kg/día': lin(1000 / 24), 'lb/h': lin(453.59237), 'lb/s': lin(453.59237 * 3600), 'lb/min': lin(453.59237 * 60), 'lb/día': lin(453.59237 / 24) },
+  N: { 'mol/h': lin(1), 'mol/s': lin(3600), 'mol/min': lin(60), 'mol/día': lin(1 / 24), 'kmol/h': lin(1000), 'kmol/s': lin(3.6e6), 'kmol/día': lin(1000 / 24), 'lbmol/h': lin(453.59237), 'lbmol/s': lin(453.59237 * 3600), 'lbmol/min': lin(453.59237 * 60), 'lbmol/día': lin(453.59237 / 24) },
+  V: { 'm³/h': lin(1), 'm³/s': lin(3600), 'm³/min': lin(60), 'm³/día': lin(1 / 24), 'L/h': lin(.001), 'L/min': lin(.06), 'L/s': lin(3.6), 'mL/min': lin(6e-5), 'mL/s': lin(.0036), 'ft³/h': lin(.028316847), 'ft³/min': lin(1.69901082), 'ft³/s': lin(101.940649), 'gal/h': lin(.003785412), 'gal/min': lin(.22712471), 'bbl/día': lin(.158987295 / 24) },
+  Q: { 'kJ/h': lin(1), 'kJ/min': lin(60), 'kJ/s': lin(3600), 'kJ/día': lin(1 / 24), 'MJ/h': lin(1000), W: lin(3.6), kW: lin(3600), 'kcal/h': lin(4.184), 'kcal/min': lin(251.04), 'kcal/s': lin(15062.4), 'cal/s': lin(15.0624), 'Btu/h': lin(1.055056), 'Btu/min': lin(63.30336), 'Btu/s': lin(3798.2016), hp: lin(2684.5195) } };
 /* unidades que ofrece cada sistema (internamente todo se guarda en °C, atm, g/h, mol/h y kJ/h) */
 const SIS = {
-  SI: { T: ['°C', 'K'], p: ['atm', 'kPa', 'Pa', 'bar', 'MPa'], F: ['g/h', 'g/s', 'g/min', 'g/día', 'kg/h', 'kg/s', 'kg/min', 'kg/día'], N: ['mol/h', 'mol/s', 'mol/min', 'mol/día', 'kmol/h', 'kmol/s', 'kmol/día'], Q: ['kJ/h', 'kJ/min', 'kJ/s', 'kJ/día', 'MJ/h', 'kW', 'W', 'kcal/h', 'kcal/min', 'kcal/s', 'cal/s'] },
-  EN: { T: ['°F', '°R'], p: ['psi', 'atm', 'inHg', 'mmHg'], F: ['lb/h', 'lb/s', 'lb/min', 'lb/día', 'kg/h'], N: ['lbmol/h', 'lbmol/s', 'lbmol/min', 'lbmol/día', 'mol/h'], Q: ['Btu/h', 'Btu/min', 'Btu/s', 'hp'] } };
+  SI: { T: ['°C', 'K'], p: ['atm', 'kPa', 'Pa', 'bar', 'MPa'], F: ['g/h', 'g/s', 'g/min', 'g/día', 'kg/h', 'kg/s', 'kg/min', 'kg/día'], N: ['mol/h', 'mol/s', 'mol/min', 'mol/día', 'kmol/h', 'kmol/s', 'kmol/día'], V: ['m³/h', 'm³/s', 'm³/min', 'm³/día', 'L/h', 'L/min', 'L/s', 'mL/min', 'mL/s'], Q: ['kJ/h', 'kJ/min', 'kJ/s', 'kJ/día', 'MJ/h', 'kW', 'W', 'kcal/h', 'kcal/min', 'kcal/s', 'cal/s'] },
+  EN: { T: ['°F', '°R'], p: ['psi', 'atm', 'inHg', 'mmHg'], F: ['lb/h', 'lb/s', 'lb/min', 'lb/día', 'kg/h'], N: ['lbmol/h', 'lbmol/s', 'lbmol/min', 'lbmol/día', 'mol/h'], V: ['ft³/h', 'ft³/min', 'ft³/s', 'gal/h', 'gal/min', 'bbl/día', 'm³/h'], Q: ['Btu/h', 'Btu/min', 'Btu/s', 'hp'] } };
 const unidades = k => SIS[sisAct][k];
 const uni = (s, k) => { const l = unidades(k), u = s.u && s.u[k]; return u && l.includes(u) ? u : l[0]; };
 /* convierte entre la unidad elegida (i = 0 hacia la interna, 1 hacia la elegida) */
@@ -405,7 +417,7 @@ function resolver() {
   const nc = D.comps.length, z = [], ecs = [], nombres = [], exts = [];
   const reacs = (D.reac || []).filter(r => Object.keys(r.nu).every(c => D.comps.includes(c)));
   if (!D.corr.length || !nc) throw new Error('Agrega componentes y corrientes.');
-  const esc0 = Math.max(1, ...D.corr.map(s => num(s.F) || num(s.N) * 20 || 0));
+  const esc0 = Math.max(1, ...D.corr.map(s => num(s.F) || num(s.N) * 20 || num(s.V) * 1e6 || 0));
   const v = (valor, g, donde) => { if (vacio(valor)) { const i = z.push(g) - 1; nombres.push(donde); return q => q[i]; }
     const k = num(valor); if (!isFinite(k)) throw new Error('Valor no numérico: ' + donde); return () => k; };
   const suelta = D.corr.find(s => !s.a && !s.de);
@@ -447,6 +459,10 @@ function resolver() {
     if (vacio(s.F) && !vacio(s.N)) {
       const N = num(s.N); if (!isFinite(N)) throw new Error('Valor no numérico: flujo molar de ' + s.n);
       ecs.push(q => S[i].F(q) * D.comps.reduce((t, c, j) => { const x = S[i].x[j](q); if (Math.abs(x) < 1e-12) return t; const e = DATOS.especies.find(z => z.n === c); if (!e) throw new Error(c + ' no tiene masa molar: usa flujo másico en ' + s.n + '.'); return t + x / e.pm; }, 0) - N);
+    }
+    if (vacio(s.F) && !vacio(s.V)) {
+      const V = num(s.V); if (!isFinite(V)) throw new Error('Valor no numérico: flujo volumétrico de ' + s.n);
+      ecs.push(q => S[i].F(q) - V * 1000 * densidad(i, S[i].x.map(f => f(q)), false));
     }
     const x = comp(s), suma = x.reduce((t, v) => t + (num(v) || 0), 0);
     if (suma > 1.001) throw new Error(`Las fracciones de ${s.n} suman más de 1: pulsa Normalizar.`);
@@ -585,10 +601,19 @@ function porPM(i) {
   const r = R && R[i], x = r ? r.x : comp(D.corr[i]);
   return D.comps.reduce((t, n, j) => { const e = DATOS.especies.find(z => z.n === n), v = vacio(x[j]) ? NaN : num(x[j]); return t + (v === 0 ? 0 : e ? v / e.pm : NaN); }, 0);
 }
-function masa(i) { const c = D.corr[i]; return R ? R[i].F : !vacio(c.F) ? num(c.F) : !vacio(c.N) ? num(c.N) / porPM(i) : NaN; }
+function masa(i) { const c = D.corr[i]; return R ? R[i].F : !vacio(c.F) ? num(c.F) : !vacio(c.N) ? num(c.N) / porPM(i) : !vacio(c.V) ? deV(i) : NaN; }
+/* masa (g/h) a partir del flujo volumétrico escrito */
+function deV(i) { try { return num(D.corr[i].V) * 1000 * densidad(i, null, false); } catch (e) { return NaN; } }
+/* flujo volumétrico en m³/h: el escrito, o masa / densidad */
+function volum(i) {
+  const c = D.corr[i]; if (!vacio(c.V) && isFinite(num(c.V))) return num(c.V);
+  const m = masa(i); if (!isFinite(m)) return NaN;
+  try { return m / 1000 / densidad(i); } catch (e) { return NaN; }
+}
+const volFila = (i, s, fila) => { const v = volum(i); return isFinite(v) ? fila('Flujo volumétrico', red(conv(v, 'V', uni(s, 'V'), 1)) + ' ' + uni(s, 'V'), !vacio(s.V)) : ''; };
 function molar(i) { const c = D.corr[i]; return R ? R[i].F * porPM(i) : vacio(c.F) && !vacio(c.N) ? num(c.N) : masa(i) * porPM(i); }
 const uMol = () => D.unidad === 'g/h' ? ' mol/h' : ' kmol/h';
-const completa = i => { const c = D.corr[i]; return R ? true : (!vacio(c.F) || !vacio(c.N)) && !vacio(c.T) && comp(c).every(x => !vacio(x)); };
+const completa = i => { const c = D.corr[i]; return R ? true : (!vacio(c.F) || !vacio(c.N) || !vacio(c.V)) && !vacio(c.T) && comp(c).every(x => !vacio(x)); };
 /* lo que el usuario marcó en "Mostrar" */
 const SOL_CORTA = { azucar: 'azúcar', naoh: 'NaOH', otra: 'otra' };
 function etiquetasTren(i) {
@@ -617,6 +642,7 @@ function etiquetas(i) {
   if (v.p) l.push([`P ${en('p', !vacio(c.p) ? num(c.p) : t.p)} ${uni(c, 'p')}`, !vacio(c.p)]);
   if (v.F && (r || !vacio(c.F) || !vacio(c.N) || c.ver)) l.push([`${en('F', masa(i))} ${uni(c, 'F')}`, !vacio(c.F)]);
   if (v.mol) l.push([`${en('N', molar(i))} ${uni(c, 'N')}`, !vacio(c.N) && vacio(c.F)]);
+  if (v.vol) l.push([`${en('V', volum(i))} ${uni(c, 'V')}`, !vacio(c.V)]);
   if (v.x) D.comps.forEach((n, j) => l.push([`${n}: ${val(c.x[j], r && r.x[j])}`, !vacio(c.x[j])]));
   return l;
 }
@@ -753,6 +779,35 @@ function termo(i) {
   return r ? { T: r.T, p: r.p, vf: r.vf } : !ideal() ? { T: dato(c, 'T'), p: dato(c, 'p'), vf: null } : flash(comp(c), dato(c, 'T'), dato(c, 'p'), dato(c, 'vf'));
 }
 const ideal = () => D.modelo !== 'sin';
+/* ---------- densidad y flujo volumétrico ---------- */
+/* densidades aproximadas (kg/m³) de los componentes de alimentos */
+const denAlim = n => /vinagre/i.test(n) ? 1010 : /grasa|aceite/i.test(n) ? 920 : /prote/i.test(n) ? 1330 : /lactosa/i.test(n) ? 1540 : /az[uú]car|carbo/i.test(n) ? 1590 : /ceniza|sal/i.test(n) ? 2420 : 0;
+/* kg/m³ de una mezcla (x = fracciones másicas): líquido con volúmenes aditivos, vapor como gas ideal;
+   si hay dos fases se suman los volúmenes y la fracción de vapor se toma como másica (aproximación) */
+function rhoMezcla(x, T, p, vf, nom) {
+  const t = x.reduce((a, v) => a + Math.max(0, v), 0); if (!(t > 0)) return NaN;
+  let vl = 0, mol = 0;
+  D.comps.forEach((c, j) => {
+    const w = Math.max(0, x[j]) / t; if (w < 1e-12) return;
+    const d = prop(c), e = DATOS.especies.find(z => z.n === c), rl = d ? d[3] : denAlim(c);
+    if (!rl) throw new Error(`${nom}: ${c} no tiene densidad en la base. Escribe la densidad de la corriente.`);
+    vl += w / rl; mol += e ? w / e.pm : NaN;
+  });
+  const rl = 1 / vl; if (!(vf > 0)) return rl;
+  if (T == null || !isFinite(mol)) throw new Error(`${nom}: para el flujo volumétrico de un vapor escribe su temperatura, y que todos sus componentes tengan masa molar.`);
+  const rg = (p ?? 1) * 101325 * (1 / mol) / 1000 / (8.314462 * (T + 273.15));
+  return vf >= 1 ? rg : 1 / (vf / rg + (1 - vf) / rl);
+}
+/* densidad de la corriente i: la escrita, o la calculada con su composición, T, p y fase.
+   usarR = false dentro del solver (todavía no hay resultados) */
+function densidad(i, x, usarR = true) {
+  const c = D.corr[i], r = usarR && R && R[i], rh = dato(c, 'rho'); if (rh > 0) return rh;
+  x = x || (r ? r.x : comp(c).map(v => num(v) || 0));
+  const T = r && r.T != null ? r.T : dato(c, 'T'), p = r && r.p != null ? r.p : (dato(c, 'p') ?? 1);
+  let vf = r && r.vf != null ? r.vf : dato(c, 'vf');
+  if (vf == null) { if (!ideal()) vf = c.vap ? 1 : 0; else if (T != null) { try { vf = flash(x, T, p, null).vf; } catch (e) {} } }
+  return rhoMezcla(x, T, p, vf || 0, c.n);
+}
 /* fracción de vapor de una corriente ya conocida (T y p) con el modelo ideal */
 function fase(r, T) { return r.v0 ?? r.vx ?? flash(r.x, T, r.p ?? 1, null).vf; }
 /* entalpía del líquido; sobre el punto de ebullición normal se extrapola con su último Cp */
@@ -841,7 +896,7 @@ function lienzo() {
     minX = Math.min(minX, x - 130); maxX = Math.max(maxX, x + (der ? 280 : 130)); minY = Math.min(minY, y - 32); maxY = Math.max(maxY, y + 44 + 26 * l.length);
     if (s.lab) { const [u, w] = [x + s.lab[0], y + s.lab[1]]; minX = Math.min(minX, u - 90); maxX = Math.max(maxX, u + 200); minY = Math.min(minY, w - 32); maxY = Math.max(maxY, w + 44 + 26 * l.length); }
     const nm = `<text class="t${k}" ${der ? 'x="26" y="-4"' : 'text-anchor="middle" y="25"'}>${esc(s.n + (s.rol ? ` (${s.rol})` : ''))}</text>`;
-    const fl = t => { let m; return (m = t.match(/^Fracción vapor (.*)$/)) ? ['Fracción vapor', m[1]] : (m = t.match(/^(.*): (.*)$/)) ? [m[1], m[2]] : (m = t.match(/^([TP]) (.*)$/)) ? [m[1], m[2]] : [/mol/.test(t) ? 'Flujo molar' : 'Flujo', t]; };
+    const fl = t => { let m; return (m = t.match(/^Fracción vapor (.*)$/)) ? ['Fracción vapor', m[1]] : (m = t.match(/^(.*): (.*)$/)) ? [m[1], m[2]] : (m = t.match(/^([TP]) (.*)$/)) ? [m[1], m[2]] : [/mol/.test(t) ? 'Flujo molar' : /(m³|ft³|gal|bbl|L)\//.test(t) ? 'Flujo vol.' : 'Flujo', t]; };
     const tx = der ? 30 : -118, ty = der ? 4 : 36, TW = 236, RH = 26;
     const ls = l.length ? `<g class="tabla"><rect class="tbl" x="${tx}" y="${ty}" width="${TW}" height="${RH * l.length}"/><line class="tbl" x1="${tx + 104}" x2="${tx + 104}" y1="${ty}" y2="${ty + RH * l.length}"/>${l.map(([t, puesto], j) => { const [n1, v1] = fl(t); return `${j ? `<line class="tbl" x1="${tx}" x2="${tx + TW}" y1="${ty + RH * j}" y2="${ty + RH * j}"/>` : ''}<text x="${tx + 6}" y="${ty + RH * j + 18}" font-size="15">${esc(n1)}</text><text ${puesto ? 'class="dato" ' : ''}x="${tx + TW - 6}" text-anchor="end" y="${ty + RH * j + 18}" font-size="15">${esc(v1)}</text>`; }).join('')}</g>` : '';
     tarjetas += `<g data-s="${i}" transform="translate(${x} ${y})"><rect x="-28" y="-16" width="56" height="48" fill="transparent"/><path class="flu ${k}${enl ? ' lk' : ''}" transform="rotate(${rot})" d="M-18-4H4V-10L20 0L4 10V4H-18Z"/>${etiqueta(s, nm + ls, der ? 22 : -118, der ? -18 : 13, 250, 40 + 26 * l.length)}</g>`;
@@ -878,10 +933,12 @@ function lienzo() {
       tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${ta}) scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>`, -80, 30, 160, 22)}</g>`;
     } else if (tuboB(b)) {
       const [hw] = semi(b), r = rad(b), ang = b.ang || 0, tr = ang > 90 && ang <= 270 ? 180 : 0;
+      /* datos que el usuario marcó en "Mostrar" (caudal, Reynolds, f), debajo de la tubería */
+      const lt = window.Tuberias ? Tuberias.etiquetas(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
       const ex = Math.abs(hw * Math.cos(r)) + 24, ey = Math.abs(hw * Math.sin(r)) + 50;
-      minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey); maxY = Math.max(maxY, y + ey);
-      const ty = -(Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r))) - 10;
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>`, -90, ty - 20, 180, 24)}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
+      minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey); maxY = Math.max(maxY, y + ey + 19 * lt.length);
+      const ty = -ext - 10;
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>`, -90, ty - 20, 180, 24)}${lt.length ? etiqueta(b, lt.map((s, k) => `<text text-anchor="middle" y="${yb + 19 * k}">${esc(s)}</text>`).join(''), -90, yb - 16, 180, 19 * lt.length + 6) : ''}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
@@ -1059,7 +1116,8 @@ function hojaCorriente(s, tab = 'cond') {
   if (s.tren) return hojaLinea(s, tab);
   const i = D.corr.indexOf(s), r = R && R[i], pct = uni0(s) === 'pct';
   const ver = s.ver || { F: true };
-  const calculado = k => { const v = k === 'F' ? masa(i) : k === 'N' ? molar(i) : termo(i)[k]; return v != null && isFinite(v) ? red(conv(v, k, uni(s, k), 1)) : '<vacío>'; };
+  const calculado = k => { const v = k === 'F' ? masa(i) : k === 'N' ? molar(i) : k === 'V' ? volum(i) : termo(i)[k]; return v != null && isFinite(v) ? red(conv(v, k, uni(s, k), 1)) : '<vacío>'; };
+  const rhoTxt = () => { try { const v = densidad(i); return isFinite(v) ? red(v) : '<vacío>'; } catch (e) { return '<vacío>'; } };
   const fila = (t, k) => `<tr><td>${t}</td><td style="white-space:nowrap"><input data-f="${k}" inputmode="decimal" class="calc" value="${esc(vacio(s[k]) ? '' : red(conv(s[k], k, uni(s, k), 1)) === 'NaN' ? s[k] : red(conv(s[k], k, uni(s, k), 1)))}" placeholder="${esc(calculado(k))}" style="width:100px"> <select data-u="${k}" style="width:84px">${unidades(k).map(u => `<option${u === uni(s, k) ? ' selected' : ''}>${u}</option>`).join('')}</select></td></tr>`;
   const estado = () => {
     const t = comp(s).some(vacio) && !r ? 'Composiciones desconocidas' : vacio(s.F) && vacio(s.N) && !r ? 'Flujo desconocido' : termo(i).T == null ? 'Temperatura desconocida' : 'OK';
@@ -1068,9 +1126,9 @@ function hojaCorriente(s, tab = 'cond') {
   const suma = () => { const t = D.comps.reduce((a, c, j) => a + (num(s.x[j] ?? '') || 0), 0); return `Suma: ${red(pct ? t * 100 : t)} ${pct ? '%' : ''} (debe ser ${pct ? 100 : 1})`; };
   const xVal = j => vacio(s.x[j]) ? '' : isFinite(num(s.x[j])) ? red(num(s.x[j]) * (pct ? 100 : 1)) : s.x[j];
   const cuerpo = tab === 'ver'
-    ? `<table>${[...(ideal() ? [['vf', 'Fracción de vapor']] : []), ['T', 'Temperatura'], ['p', 'Presión'], ['F', 'Flujo másico'], ['mol', 'Flujo molar'], ['x', 'Fracciones']].map(([k, t]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${ver[k] ? 'checked' : ''}> ${t}</label></td></tr>`).join('')}</table><button class="btn" data-d="todas">Aplicar a todas las corrientes</button>`
+    ? `<table>${[...(ideal() ? [['vf', 'Fracción de vapor']] : []), ['T', 'Temperatura'], ['p', 'Presión'], ['F', 'Flujo másico'], ['mol', 'Flujo molar'], ['vol', 'Flujo volumétrico'], ['x', 'Fracciones']].map(([k, t]) => `<tr><td><label><input type="checkbox" data-ver="${k}" ${ver[k] ? 'checked' : ''}> ${t}</label></td></tr>`).join('')}</table><button class="btn" data-d="todas">Aplicar a todas las corrientes</button>`
     : tab === 'cond'
-    ? `<table><tr><td>Nombre</td><td><input data-f="n" value="${esc(s.n)}"></td></tr>${ideal() ? `<tr><td>Fracción de vapor</td><td><input data-f="vf" inputmode="decimal" class="calc" value="${esc(s.vf ?? '')}" placeholder="${termo(i).vf == null ? '<vacío>' : dec4(termo(i).vf)}" style="width:100px"></td></tr>` : ''}${fila('Temperatura', 'T')}${fila('Presión', 'p')}${fila('Flujo másico', 'F')}${fila('Flujo molar', 'N')}${ideal() ? '' : `<tr><td>Fase vapor</td><td><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}></td></tr>`}</table>`
+    ? `<table><tr><td>Nombre</td><td><input data-f="n" value="${esc(s.n)}"></td></tr>${ideal() ? `<tr><td>Fracción de vapor</td><td><input data-f="vf" inputmode="decimal" class="calc" value="${esc(s.vf ?? '')}" placeholder="${termo(i).vf == null ? '<vacío>' : dec4(termo(i).vf)}" style="width:100px"></td></tr>` : ''}${fila('Temperatura', 'T')}${fila('Presión', 'p')}${fila('Flujo másico', 'F')}${fila('Flujo molar', 'N')}${fila('Flujo volumétrico', 'V')}<tr><td>Densidad (kg/m³)</td><td><input data-f="rho" inputmode="decimal" class="calc" value="${esc(s.rho ?? '')}" placeholder="${esc(rhoTxt())}" style="width:100px"></td></tr>${ideal() ? '' : `<tr><td>Fase vapor</td><td><input type="checkbox" data-f="vap" ${s.vap ? 'checked' : ''}></td></tr>`}</table>`
     : `<label class="campo">Fracción másica en<select data-u="x"><option value="uno"${pct ? '' : ' selected'}>Tanto por uno</option><option value="pct"${pct ? ' selected' : ''}>Porcentaje (%)</option></select></label>
       <table>${D.comps.map((c, j) => `<tr><td>${esc(c)}</td><td><input data-f="${j}" inputmode="decimal" class="calc" value="${esc(xVal(j))}" placeholder="${r ? red(r.x[j] * (pct ? 100 : 1)) : '<vacío>'}">${pct ? ' %' : ''}</td></tr>`).join('')}</table>
       <small id="suma">${suma()}</small><br><button class="btn" data-d="norm">Normalizar</button>`;
@@ -1087,9 +1145,11 @@ function hojaCorriente(s, tab = 'cond') {
     else if (k === 'vf') s.vf = v;
     else if (/^\d+$/.test(k)) s.x[k] = pct && !vacio(v) && isFinite(num(v)) ? String(+(num(v) / 100).toPrecision(10)) : v;
     else if (k === 'n') s.n = v;
+    else if (k === 'rho') s.rho = v;
     else {
       s[k] = conv(v, k, uni(s, k), 0);
-      if (k === 'F' || k === 'N') { const otro = k === 'F' ? 'N' : 'F', campo = $(`#hoja [data-f="${otro}"]`); s[otro] = ''; campo.value = ''; campo.placeholder = calculado(otro); }
+      /* flujo másico, molar y volumétrico: se da uno y los otros dos se calculan */
+      if ((k === 'F' || k === 'N' || k === 'V') && !vacio(v)) ['F', 'N', 'V'].filter(o => o !== k).forEach(o => { const campo = $(`#hoja [data-f="${o}"]`); s[o] = ''; campo.value = ''; campo.placeholder = calculado(o); });
     }
     ['vf', 'T', 'p'].forEach(z => { const el = $(`#hoja [data-f="${z}"]`); if (el && vacio(s[z])) el.placeholder = z === 'vf' ? (termo(i).vf == null ? '<vacío>' : dec4(termo(i).vf)) : calculado(z); });
     guardar(); $('#est').innerHTML = estado(); if ($('#suma')) $('#suma').textContent = suma();
@@ -1128,7 +1188,7 @@ function resultados() {
   const ent = D.corr.reduce((t, s, i) => t + (s.de ? 0 : R[i].F), 0), sal = D.corr.reduce((t, s, i) => t + (s.a ? 0 : R[i].F), 0);
   if (D.trenes.length && D.corr.every(c => c.tren) && D.bloques.some(b => b.tren)) return hojaEfecto(D.bloques.find(b => b.tren));
   hoja(`<h2>Resultados</h2>${R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x > 1.000001)) ? '<div class="warn">Hay valores negativos o mayores que 1: revisa los datos.</div>' : `<div class="ok">✓ Balance cerrado: entra ${ent.toFixed(1)} = sale ${sal.toFixed(1)} ${D.unidad}</div>`}
-  ${D.corr.map((s, i) => s.tren ? '' : `<div class="card"><h3>${esc(s.n + (s.rol === 'V' ? ' · vapor' : s.rol === 'L' ? ' · líquido' : ''))}</h3>${fila('Flujo', red(conv(R[i].F * (D.unidad === 'g/h' ? 1 : 1000), 'F', uni(s, 'F'), 1)) + ' ' + uni(s, 'F'), !vacio(s.F))}${R[i].T == null ? '' : fila('Temperatura', red(conv(R[i].T, 'T', uni(s, 'T'), 1)) + ' ' + uni(s, 'T'), !vacio(s.T))}${R[i].p == null ? '' : fila('Presión', red(conv(R[i].p, 'p', uni(s, 'p'), 1)) + ' ' + uni(s, 'p'), !vacio(s.p))}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4), !vacio(s.x[j]))).join('')}</div>`).join('')}
+  ${D.corr.map((s, i) => s.tren ? '' : `<div class="card"><h3>${esc(s.n + (s.rol === 'V' ? ' · vapor' : s.rol === 'L' ? ' · líquido' : ''))}</h3>${fila('Flujo', red(conv(R[i].F * (D.unidad === 'g/h' ? 1 : 1000), 'F', uni(s, 'F'), 1)) + ' ' + uni(s, 'F'), !vacio(s.F))}${volFila(i, s, fila)}${R[i].T == null ? '' : fila('Temperatura', red(conv(R[i].T, 'T', uni(s, 'T'), 1)) + ' ' + uni(s, 'T'), !vacio(s.T))}${R[i].p == null ? '' : fila('Presión', red(conv(R[i].p, 'p', uni(s, 'p'), 1)) + ' ' + uni(s, 'p'), !vacio(s.p))}${D.comps.map((c, j) => fila(c, R[i].x[j].toFixed(4), !vacio(s.x[j]))).join('')}</div>`).join('')}
   ${R.ext && R.ext.length ? `<div class="card"><h3>Avance de reacciones</h3>${R.ext.map(o => fila(o.n, +o.v.toFixed(4) + uMol())).join('')}</div>` : ''}
   <div class="card"><h3>Energía</h3>${D.bloques.filter(b => !b.tren).map(b => { const Q = calor(b); return fila(b.n, Q === null ? 'sin datos' : red(conv(Q, 'Q', unidades('Q')[0], 1)) + ' ' + unidades('Q')[0]); }).join('')}<small>Q positivo = se aporta calor. Alimentos con Cp aproximado.</small></div>`);
   $('#hoja').oninput = null;
@@ -1311,6 +1371,7 @@ function xImp(l) {
   if (e) return val(qEner(o), 'Q');
   if (l.p === 'F') return val(masa(i), 'F');
   if (l.p === 'N') return val(molar(i), 'N');
+  if (l.p === 'V') return val(volum(i), 'V');
   if (l.p === 'T' || l.p === 'p') return val(R ? R[i][l.p] : num(o[l.p]), l.p);
   const j = +l.p.slice(1), x = R ? R[i].x[j] : num(o.x[j]); if (x == null || !isFinite(x)) throw new Error('#N/D'); return x;
 }
@@ -1344,7 +1405,7 @@ function xMarca() {
   $('#xsel').textContent = xsel; const ce = XC().cel[xsel] || {}, fx = $('#xfx');
   fx.value = ce.i ? '' : ce.v || ''; fx.placeholder = ce.i ? `⇐ ${ce.i.n} · ${xNomVar(ce.i)}` : 'Escribe un valor o una fórmula, por ejemplo =A1*B1';
 }
-const xNomVar = l => l.t === 'e' ? 'Calor Q' : l.p === 'F' ? 'Flujo másico' : l.p === 'N' ? 'Flujo molar' : l.p === 'T' ? 'Temperatura' : l.p === 'p' ? 'Presión' : 'Fracción de ' + D.comps[+l.p.slice(1)];
+const xNomVar = l => l.t === 'e' ? 'Calor Q' : l.p === 'F' ? 'Flujo másico' : l.p === 'N' ? 'Flujo molar' : l.p === 'V' ? 'Flujo volumétrico' : l.p === 'T' ? 'Temperatura' : l.p === 'p' ? 'Presión' : 'Fracción de ' + D.comps[+l.p.slice(1)];
 function xPonValores() {
   document.querySelectorAll('#xl [data-c]').forEach(i => { if (document.activeElement !== i) i.value = xTexto(i.dataset.c); const c = XC().cel[i.dataset.c] || {}; i.parentElement.classList.toggle('imp', !!c.i); i.parentElement.classList.toggle('exp', !!c.e); i.parentElement.title = [c.i && `⇐ ${c.i.n} · ${xNomVar(c.i)}`, c.e && `⇒ ${c.e.n} · ${xNomVar(c.e)}`].filter(Boolean).join('\n'); });
 }
@@ -1372,7 +1433,7 @@ function xDialogo(modo, a, mismo) {
   if (!xd.s) return hoja(`<h2>${modo === 'imp' ? 'Importar' : 'Exportar'}</h2><div class="warn">Primero crea corrientes en el diagrama.</div>`);
   const [t, i] = xd.s.split(':'), o = (t === 'e' ? D.ener : D.corr)[+i] || (xd.s = '', null);
   if (!o) return xDialogo(modo, a);
-  const vars = t === 'e' ? [['Q', `Calor Q (${uni(o, 'Q')})`]] : [['F', `Flujo másico (${uni(o, 'F')})`], ['N', `Flujo molar (${uni(o, 'N')})`], ['T', `Temperatura (${uni(o, 'T')})`], ['p', `Presión (${uni(o, 'p')})`], ...D.comps.map((c, j) => ['x' + j, `Fracción de ${c}`])];
+  const vars = t === 'e' ? [['Q', `Calor Q (${uni(o, 'Q')})`]] : [['F', `Flujo másico (${uni(o, 'F')})`], ['N', `Flujo molar (${uni(o, 'N')})`], ['V', `Flujo volumétrico (${uni(o, 'V')})`], ['T', `Temperatura (${uni(o, 'T')})`], ['p', `Presión (${uni(o, 'p')})`], ...D.comps.map((c, j) => ['x' + j, `Fracción de ${c}`])];
   hoja(`<h2>${modo === 'imp' ? 'Importar a' : 'Exportar desde'} la celda ${xd.a}</h2>
   <label class="campo">Corriente<select id="xs" style="width:60%">${D.corr.map((c, j) => `<option value="s:${j}"${xd.s === 's:' + j ? ' selected' : ''}>Corriente ${esc(c.n)}</option>`).join('')}${D.ener.map((c, j) => `<option value="e:${j}"${xd.s === 'e:' + j ? ' selected' : ''}>Energía ${esc(c.n)}</option>`).join('')}</select></label>
   <label class="campo">Variable<select id="xp" style="width:60%">${vars.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></label>
@@ -1383,8 +1444,9 @@ function xEscribe(l, val) {
   const e = l.t === 'e', o = (e ? D.ener : D.corr).find(z => z.n === l.n); if (!o) throw new Error('No existe ' + l.n);
   if (typeof val !== 'number' || !isFinite(val)) throw new Error('La celda no tiene un número');
   if (e) o.Q = String(conv(val, 'Q', uni(o, 'Q'), 0));
-  else if (l.p === 'F') { o.F = String(conv(val, 'F', uni(o, 'F'), 0)); o.N = ''; }
-  else if (l.p === 'N') { o.N = String(conv(val, 'N', uni(o, 'N'), 0)); o.F = ''; }
+  else if (l.p === 'F') { o.F = String(conv(val, 'F', uni(o, 'F'), 0)); o.N = ''; o.V = ''; }
+  else if (l.p === 'N') { o.N = String(conv(val, 'N', uni(o, 'N'), 0)); o.F = ''; o.V = ''; }
+  else if (l.p === 'V') { o.V = String(conv(val, 'V', uni(o, 'V'), 0)); o.F = ''; o.N = ''; }
   else if (l.p === 'T' || l.p === 'p') o[l.p] = String(conv(val, l.p, uni(o, l.p), 0));
   else o.x[+l.p.slice(1)] = String(+val.toPrecision(10));
 }
