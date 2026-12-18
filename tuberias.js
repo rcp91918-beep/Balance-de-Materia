@@ -1,11 +1,11 @@
 /* ============================================================
-   tuberias.js · Módulo Tuberías para TermoBalance 4.1
+   tuberias.js · Módulo Tuberías para TermoBalance 4.2
    - Autocontenido: datos + motor + UI + hooks.
    - Las tuberías de la paleta se arrastran al área de trabajo como cualquier
      bloque; sus opciones aparecen al abrir el bloque (diagrama.js llama a
      Tuberias.formulario / Tuberias.enlazar). Tuberias.abrir() abre la
      calculadora suelta (botón Tuberías del menú).
-   Uso: <script src="tuberias.js?v=4.1"></script>
+   Uso: <script src="tuberias.js?v=4.2"></script>
    API: Tuberias.abrir()  ·  Tuberias.abrir('Cobre tipo K')
         Tuberias.motor.calcular({...})
    ============================================================ */
@@ -16,7 +16,7 @@
 const T = {};
 
 T['Acero comercial Cédula 40'] = {
-  eps: 4.6e-5, idIdx: 8,
+  eps: 4.6e-5, idIdx: 8, ced: '40',
   etq: ['1/8" (DN 6)','1/4" (DN 8)','3/8" (DN 10)','1/2" (DN 15)','3/4" (DN 20)','1" (DN 25)','1 1/4" (DN 32)','1 1/2" (DN 40)','2" (DN 50)','2 1/2" (DN 65)','3" (DN 80)','3 1/2" (DN 90)','4" (DN 100)','5" (DN 125)','6" (DN 150)','8" (DN 200)','10" (DN 250)','12" (DN 300)','14" (DN 350)','16" (DN 400)','18" (DN 450)','20" (DN 500)','24" (DN 600)'],
   filas: [
     [0.125,6,0.41,10.3,0.07,1.73,0.269,0.022,6.8,0.00039,3.66e-05,147.25],
@@ -46,7 +46,7 @@ T['Acero comercial Cédula 40'] = {
 };
 
 T['Acero comercial Cédula 80'] = {
-  eps: 4.6e-5, idIdx: 8,
+  eps: 4.6e-5, idIdx: 8, ced: '80',
   etq: T['Acero comercial Cédula 40'].etq,
   filas: [
     [0.125,6,0.41,10.3,0.1,2.41,0.215,0.0179,5.5,0.00025,2.35e-05,119.45],
@@ -359,7 +359,7 @@ const diamDe = d => { const t = T[d.tabla], f = t && t.filas[+d.tam]; let D = f 
 const num4 = v => v.toLocaleString('es', { maximumFractionDigits: 4 });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /* valores por defecto de una tubería; b.tub guarda lo que el usuario cambió */
-const defTub = b => { const tabla = tablaDe(b.eq); return { tabla, tam: 0, L: '10', Q: '', z: '0', eps: T[tabla].eps, K: '0', rho: '998', mu: '0.00102', Di: '', ver: { Q: false, Re: false, f: false } }; };
+const defTub = b => { const tabla = tablaDe(b.eq); return { tabla, tam: 0, L: '10', Q: '', z: '0', eps: T[tabla].eps, K: '0', rho: '998', mu: '0.00102', Di: '', ver: { Q: false, Re: false, f: false, L: false, dP: false } }; };
 const datosDe = b => Object.assign(defTub(b), b.tub || {});
 /* diámetro interior (m) de una tubería, aunque no se haya abierto su hoja */
 const diametro = b => { const d = datosDe(b); return T[d.tabla] ? diamDe(d) : NaN; };
@@ -396,16 +396,30 @@ function resumen(b, ctx, sinSim) {
   return r;
 }
 /* líneas que se dibujan junto a la tubería según lo marcado en "Mostrar" */
+/* unidades de presión para la caída de presión (las del sistema elegido en el programa) */
+const unidadesP = ctx => ctx && ctx.unidadesP ? ctx.unidadesP() : ['kPa'];
+const unidadP = (d, ctx) => { const l = unidadesP(ctx); return l.includes(d.uP) ? d.uP : l[0]; };
+/* ΔP (Pa) → unidad elegida */
+const dpEn = (Pa, u, ctx) => ctx && ctx.convP ? +ctx.convP(Pa / 101325, u, 1) : Pa / 1000;
+/* caída de presión total (Pa) de la tubería; null si todavía faltan datos */
+function caidaP(b, ctx) {
+  const d = b.tub, r = resumen(b, ctx, true); if (!d || !r || r.Qh == null) return null;
+  const p = { Q: r.Qh / 3600, D: diamDe(d), L: nv(d.L), eps: nv(d.eps), K: accesorios(d, ctx).total, rho: nv(d.rho), mu: nv(d.mu), dz: vacia(d.z) ? 0 : nv(d.z) };
+  if (![p.Q, p.D, p.L, p.eps, p.K, p.rho, p.mu, p.dz].every(isFinite) || !(p.Q > 0 && p.D > 0 && p.rho > 0 && p.mu > 0 && p.L >= 0)) return null;
+  return Motor.calcular(p).dP;
+}
 function etiquetas(b, ctx) {
-  const d = b.tub, v = d && d.ver; if (!v || !(v.Q || v.Re || v.f)) return [];
+  const d = b.tub, v = d && d.ver; if (!v || !(v.Q || v.Re || v.f || v.L || v.dP)) return [];
   const r = resumen(b, ctx, true) || {}, l = [];
   if (v.Q) { const u = unidadQ(d, ctx); l.push(`Caudal ${r.Qh == null ? '?' : ctx && ctx.conv ? +(+ctx.conv(r.Qh, u, 1)).toPrecision(5) : +r.Qh.toPrecision(5)} ${u}`); }
   if (v.Re) l.push(`Re ${r.Re == null ? '?' : Math.round(r.Re)}`);
   if (v.f) l.push(`f ${r.f == null ? '?' : +r.f.toFixed(4)}`);
+  if (v.L) l.push(`Longitud ${isFinite(nv(d.L)) && !vacia(d.L) ? +nv(d.L).toPrecision(6) : '?'} m`);
+  if (v.dP) { const u = unidadP(d, ctx), dp = caidaP(b, ctx); l.push(`ΔP ${dp == null ? '?' : +dpEn(dp, u, ctx).toPrecision(5)} ${u}`); }
   return l;
 }
 function formulario(b, ctx) {
-  const d = b.tub = datosDe(b); d.ver = Object.assign({ Q: false, Re: false, f: false }, d.ver);
+  const d = b.tub = datosDe(b); d.ver = Object.assign({ Q: false, Re: false, f: false, L: false, dP: false }, d.ver);
   if (!T[d.tabla]) d.tabla = tablaDe(b.eq);
   const campo = (k, tx, ph = '') => `<label class="campo">${tx}<input data-tf="${k}" inputmode="decimal" value="${d[k]}" placeholder="${ph}"></label>`;
   const u = unidadQ(d, ctx), campoQ = ctx && ctx.unidades
@@ -418,7 +432,7 @@ function formulario(b, ctx) {
     <div id="tf-acc">${htmlAcc(d, ctx)}</div>
     ${campo('K', 'K adicional (manual)', '0')}${campo('rho', 'Densidad ρ (kg/m³)')}${campo('mu', 'Viscosidad μ (Pa·s)')}
     <h3 style="margin-top:12px">Mostrar en el diagrama</h3>
-    <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label></td></tr>`).join('')}</table>
+    <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción'], ['L', 'Longitud'], ['dP', 'Caída de presión']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label>${k === 'dP' ? ` <select data-tup="1" style="width:92px;margin-left:8px">${unidadesP(ctx).map(x => `<option${x === unidadP(d, ctx) ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table>
     <button class="btn" data-tf-calc="1">Calcular</button><div id="tf-res"></div></div>`;
 }
 function calcularEn(box, d, ctx) {
@@ -429,7 +443,7 @@ function calcularEn(box, d, ctx) {
   if (![p.Q, p.D, p.L, p.eps, p.K, p.rho, p.mu, p.dz].every(isFinite) || !(p.Q > 0 && p.D > 0 && p.rho > 0 && p.mu > 0 && p.L >= 0)) { out.innerHTML = '<div class="mal">Revisa los datos: caudal, diámetro, densidad y viscosidad deben ser mayores que 0.</div>'; return; }
   const r = Motor.calcular(p), n = num4, u = unidadQ(d, ctx), qv = ctx && ctx.conv ? +ctx.conv(Qh, u, 1) : Qh;
   const fila = (a, b) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
-  out.innerHTML = `<table>${fila('Caudal', n(qv) + ' ' + u + origen)}${fila('Diámetro interior', n(D * 1000) + ' mm')}${fila('Régimen', r.regimen + ' (Re = ' + n(r.Re) + ')')}${fila('Velocidad', n(r.V) + ' m/s')}${fila('f (Darcy)', n(r.f))}${fila('hf fricción', n(r.hf) + ' m')}${fila('hm accesorios (ΣK = ' + n(acc.total) + ')', n(r.hm) + ' m')}${fila('Pérdida (fricción + accesorios)', n(r.hL) + ' m')}${fila('Elevación Δz', n(r.dz) + ' m')}${fila('Carga total', n(r.hT) + ' m · ΔP = ' + n(r.dP / 1000) + ' kPa')}${fila('Potencia hidráulica', n(r.P_hid) + ' W')}${fila('Potencia en el eje (η = 0.75)', n(r.P_eje) + ' W')}</table>${r.hT < 0 ? '<small>Carga total negativa: la caída vence las pérdidas y no hace falta bomba (ΔP negativo = la presión aumenta).</small>' : ''}`;
+  out.innerHTML = `<table>${fila('Caudal', n(qv) + ' ' + u + origen)}${fila('Diámetro interior', n(D * 1000) + ' mm')}${fila('Régimen', r.regimen + ' (Re = ' + n(r.Re) + ')')}${fila('Velocidad', n(r.V) + ' m/s')}${fila('f (Darcy)', n(r.f))}${fila('hf fricción', n(r.hf) + ' m')}${fila('hm accesorios (ΣK = ' + n(acc.total) + ')', n(r.hm) + ' m')}${fila('Pérdida (fricción + accesorios)', n(r.hL) + ' m')}${fila('Elevación Δz', n(r.dz) + ' m')}${fila('Carga total', n(r.hT) + ' m · ΔP = ' + n(dpEn(r.dP, unidadP(d, ctx), ctx)) + ' ' + unidadP(d, ctx))}${fila('Potencia hidráulica', n(r.P_hid) + ' W')}${fila('Potencia en el eje (η = 0.75)', n(r.P_eje) + ' W')}</table>${r.hT < 0 ? '<small>Carga total negativa: la caída vence las pérdidas y no hace falta bomba (ΔP negativo = la presión aumenta).</small>' : ''}`;
 }
 function enlazar(root, b, guardar, ctx) {
   const box = root.querySelector('#tf'); if (!box) return;
@@ -440,6 +454,7 @@ function enlazar(root, b, guardar, ctx) {
   box.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.tv) { d.ver = { ...d.ver, [t.dataset.tv]: t.checked }; guardar(); return redib(); }
+    if (t.dataset.tup) { d.uP = t.value; guardar(); return redib(); }
     if (t.dataset.tu) { /* otra unidad: el número escrito se conserva y pasa a leerse en la nueva */
       const u0 = unidadQ(d, ctx), u1 = t.value, q = box.querySelector('[data-tf=Q]');
       if (!vacia(d.Q)) d.Q = ctx.conv(ctx.conv(d.Q, u0, 1), u1, 0);
@@ -464,5 +479,17 @@ function nominal(b) {
   const m = /^(.*?)\s*\(DN (\d+)\)$/.exec(e);
   return m ? `Diámetro nominal ${m[1]} (${m[2]} mm)` : `Tamaño ${e}`;
 }
-window.Tuberias = { nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
+/* rótulo del diagrama, dos líneas: "Acero comercial (Tubería 1)" y "Ced-40, NPS 2in, DN50mm" */
+function rotulo(b) {
+  const d = datosDe(b), tb = T[d.tabla]; if (!tb) return [String(b.n)];
+  const mat = d.tabla.replace(/\s+(Cédula|C-)\s*\d+$/, '').replace(/\s+C-\d+$/, '');
+  const e = (tb.etq && tb.etq[+d.tam]) || '', p = [];
+  if (tb.ced) p.push('Ced-' + tb.ced);
+  let m;
+  if ((m = /^(.*?)\s*\(DN (\d+)\)$/.exec(e))) p.push('NPS ' + m[1].replace(/"/g, 'in'), 'DN' + m[2] + 'mm');
+  else if ((m = /^(.*?)\s*\(OD ([\d.]+) mm\)$/.exec(e))) p.push('NPS ' + m[1].replace(/"/g, 'in'), 'OD' + m[2] + 'mm');
+  else if (e) p.push(...e.split(' · ').map(s => s.replace(/^(OD|t) /, '$1').replace(/ (mm|bar)$/, '$1')));
+  return [`${mat} (${b.n})`, p.join(', ')].filter(Boolean);
+}
+window.Tuberias = { rotulo, nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
 })();

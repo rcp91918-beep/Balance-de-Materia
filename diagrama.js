@@ -297,7 +297,7 @@ function flujoTramo(t, simula = true) {
 }
 const ctxTubo = t => ({
   accs: () => accDe(t), caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
-  unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), redibujar: () => lienzo()
+  unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), unidadesP: () => unidades('p'), convP: (v, u, i) => conv(v, 'p', u, i), redibujar: () => lienzo()
 });
 /* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
    Devuelve null (no hay dos tubos cerca), 'ok' o el texto de por qué no se puede */
@@ -1089,13 +1089,13 @@ function lienzo() {
       const [hw] = semi(b), r = rad(b), ang = b.ang || 0, tr = ang > 90 && ang <= 270 ? 180 : 0;
       /* datos que el usuario marcó en "Mostrar" (caudal, Reynolds, f), debajo de la tubería */
       const lt0 = window.Tuberias ? Tuberias.etiquetas(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
-      const tipoN = EQ[b.eq].n, mt = /^(.*?)\s+(Cédula \d+)$/.exec(tipoN), vert = Math.abs(Math.cos(r)) < Math.abs(Math.sin(r));
-      const nom = window.Tuberias ? Tuberias.nominal(b) : '';
-      const cab = vert && mt ? [`${mt[1]} (${b.n})`, `${mt[2]}${nom ? ' · ' + nom : ''}`] : [`${tipoN} (${b.n})`], resto = [...(vert && mt ? [] : nom ? [nom] : []), ...lt0], nl = cab.length + resto.length;
+      /* rótulo en dos líneas: "Acero comercial (Tubería 1)" y "Ced-40, NPS 2in, DN50mm" */
+      const rot = window.Tuberias ? Tuberias.rotulo(b) : [`${EQ[b.eq].n} (${b.n})`];
+      const cab = [rot[0]], resto = [...rot.slice(1), ...lt0], nl = cab.length + resto.length;
       const ex = Math.abs(hw * Math.cos(r)) + 24, ey = Math.abs(hw * Math.sin(r)) + 50;
       minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey - 19 * nl); maxY = Math.max(maxY, y + ey);
       const ty = -ext - 10 - 19 * (nl - 1);
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text${k === 0 || !(vert && mt) ? ' class="nom"' : ''} text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${esc(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text class="nom" text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${esc(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   /* deja sitio a la paleta para que no tape el último efecto */
