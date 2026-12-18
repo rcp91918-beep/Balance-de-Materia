@@ -86,25 +86,29 @@ const tqTipo = b => b.eq === 'Tanque abierto' ? 'ab' : b.eq === 'Tanque con resp
 const ENTR_TQ = ['Entrada con bordes cuadrados', 'Entrada proyectada', 'Entrada achaflanada', 'Entrada redond. r/D₂ = 0.02', 'Entrada redond. r/D₂ = 0.04', 'Entrada redond. r/D₂ = 0.06', 'Entrada redond. r/D₂ = 0.10'];
 const UP_TQ = ['kPa', 'bar', 'atm', 'psi', 'Pa'];
 const TQ_W = 44, TQ_H = 56;
+/* tamaño del tanque: factor sobre las medidas base (se cambia con la esquina azul o el deslizador de la hoja) */
+const tqE = b => { const v = +(b && b.tq && b.tq.esc); return v > 0 ? Math.max(.5, Math.min(3, v)) : 1; };
+const tqW = b => TQ_W * tqE(b), tqH = b => TQ_H * tqE(b);
 const tqDatos = b => {
-  const pres = b.eq === 'Tanque presurizado', q = (b.tq = Object.assign({ niv: .6 }, b.tq || {}));
-  if (q.tp === undefined) {
-    if (pres) q.tp = 'man';
-    else { q.tp = 'abs'; if (String(q.P ?? '').trim() === '') { q.P = '1'; q.uP = 'atm'; } }
-  }
+  const pres = b.eq === 'Tanque presurizado', q = (b.tq = Object.assign({ niv: .6, esc: 1 }, b.tq || {}));
+  const viejo = q.tp !== undefined;
+  if (q.tp === undefined) q.tp = pres ? 'man' : 'abs';
   if (q.P === undefined) q.P = ''; if (!q.uP) q.uP = 'kPa';
+  /* mp: 'atm' = presión atmosférica (1 atm), 'man' = presión escrita a mano */
+  if (q.mp === undefined) q.mp = pres ? 'man' : (viejo && !(String(q.P).trim() === '1' && q.uP === 'atm') ? 'man' : 'atm');
   return q;
 };
+const tqPres = q => q.mp === 'atm' ? { P: '1', u: 'atm', tp: 'abs' } : { P: q.P, u: q.uP, tp: q.tp };
 const FPA = { Pa: 1, kPa: 1000, bar: 1e5, atm: 101325, psi: 6894.757 };
 const nomEntr = n => n === 'Entrada con bordes cuadrados' ? 'Bordes cuadrados' : n === 'Entrada proyectada' ? 'Proyectada' : n === 'Entrada achaflanada' ? 'Achaflanada' : 'Redondeada ' + n.replace(/^Entrada redond\. /, '').replace('D₂', 'D');
 const kEntr = n => { const k = window.Tuberias && Tuberias.kAcc(n, 100); return k == null ? '?' : k; };
 function tqLineas(b) {
-  const q = tqDatos(b), k = tqTipo(b), pr = String(q.P).trim();
-  return [k === 'ab' ? 'Abierto a la atmósfera' : k === 'resp' ? 'Con respiradero' : 'Cerrado y presurizado', `P = ${pr === '' ? '?' : pr} ${q.uP} (${q.tp === 'man' ? 'manométrica' : 'absoluta'})`];
+  const q = tqDatos(b), k = tqTipo(b), r = tqPres(q), pr = String(r.P).trim();
+  return [k === 'ab' ? 'Abierto a la atmósfera' : k === 'resp' ? 'Con respiradero' : 'Cerrado y presurizado', q.mp === 'atm' ? 'P = 1 atm (atmosférica)' : `P = ${pr === '' ? '?' : pr} ${r.u} (${r.tp === 'man' ? 'manométrica' : 'absoluta'})`];
 }
 /* punto de la pared del tanque más cercano a (dx, dy), medido desde el centro del tanque */
 function tqPuerto(b, off) {
-  const [dx, dy] = off, W = TQ_W, H = TQ_H, abierto = tqTipo(b) === 'ab';
+  const [dx, dy] = off, W = tqW(b), H = tqH(b), abierto = tqTipo(b) === 'ab';
   const c = [['l', dx + W], ['r', W - dx], ['b', H - dy]]; if (!abierto) c.push(['t', dy + H]);
   const L = c.map(([l, v]) => [l, Math.abs(v)]).sort((p, q) => p[1] - q[1])[0][0];
   const cx = Math.max(-W, Math.min(W, dx)), cy = Math.max(-H + 4, Math.min(H, dy));
@@ -115,7 +119,7 @@ function puntoTq(s, k, b, p) { const [bx, by] = P(b.x, b.y); (s.tqp = s.tqp || {
 function colocarTq(s, b, k) {
   const off = s.tqp && s.tqp[k]; if (!off) return false;
   const p = tqPuerto(b, off), [bx, by] = P(b.x, b.y), g = 150;
-  const [dx, dy] = p.L === 'l' ? [-TQ_W - g, p.q[1]] : p.L === 'r' ? [TQ_W + g, p.q[1]] : p.L === 'b' ? [p.q[0], TQ_H + 120] : [p.q[0], -TQ_H - 120];
+  const [dx, dy] = p.L === 'l' ? [-tqW(b) - g, p.q[1]] : p.L === 'r' ? [tqW(b) + g, p.q[1]] : p.L === 'b' ? [p.q[0], tqH(b) + 120] : [p.q[0], -tqH(b) - 120];
   const X = bx + dx, Y = by + dy, q = ancho() ? [Y, X / 1.5] : [X, Y]; s.px = Math.round(q[0]); s.py = Math.round(q[1]); return true;
 }
 function tqPunto(s, kk, pu, ii) {
@@ -125,7 +129,7 @@ function tqPunto(s, kk, pu, ii) {
 }
 let tqNivAct = 0;
 function dibujaTanque(b, x, y, sel) {
-  const k = tqTipo(b), lt = tqLineas(b), W = TQ_W, H = TQ_H, ty = -H - 26 - 19 * lt.length, q = tqDatos(b), yS = Math.round(H - 2 * H * q.niv);
+  const k = tqTipo(b), lt = tqLineas(b), W = tqW(b), H = tqH(b), ty = -H - 26 - 19 * lt.length, q = tqDatos(b), yS = Math.round(H - 2 * H * q.niv);
   const cuerpo = `M${-W} ${-H}V${H - 12}Q${-W} ${H} ${-W + 14} ${H}H${W - 14}Q${W} ${H} ${W} ${H - 12}V${-H}`;
   const liq = `<path d="M${-W} ${yS}H${W}V${H - 12}Q${W} ${H} ${W - 14} ${H}H${-W + 14}Q${-W} ${H} ${-W} ${H - 12}Z" style="fill:rgba(33,150,243,.38);stroke:none" data-nv="1"/><path class="ic" style="pointer-events:none" d="M${-W} ${yS}Q${-W / 2} ${yS - 5} 0 ${yS}T${W} ${yS}"/>`;
   let tapa = '', extra = '';
@@ -133,20 +137,30 @@ function dibujaTanque(b, x, y, sel) {
   if (k === 'resp') extra = `<path class="ic" d="M0 ${-H}V${-H - 14}H12M8 ${-H - 18}L12 ${-H - 14}L8 ${-H - 10}"/>`;
   if (k === 'pres') extra = `<path class="ic" d="M0 ${-H}V${-H - 8}"/><circle class="ic" cx="0" cy="${-H - 16}" r="8" style="fill:#fff"/><path class="ic" d="M0 ${-H - 16}L4 ${-H - 20}"/>`;
   const dot = tqNivAct === b.id ? `<g data-nvh="1"><circle cx="${W}" cy="${yS}" r="18" style="fill:transparent;cursor:ns-resize"/><circle cx="${W}" cy="${yS}" r="9" style="fill:#1565c0;stroke:#fff;stroke-width:2;pointer-events:none"/><path d="M${W - 3} ${yS - 3}L${W} ${yS - 6}L${W + 3} ${yS - 3}M${W - 3} ${yS + 3}L${W} ${yS + 6}L${W + 3} ${yS + 3}" style="fill:none;stroke:#fff;stroke-width:1.6;pointer-events:none"/></g>` : '';
-  return `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect x="${-W - 6}" y="${-H - 6}" width="${2 * W + 12}" height="${2 * H + 12}" fill="transparent"/>${liq}<path class="blq${sel ? ' sel' : ''}" d="${cuerpo}" style="fill:none" stroke-width="3"/>${tapa}${extra}${dot}${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, j) => `<text text-anchor="middle" y="${ty + 19 * (j + 1)}">${esc(s)}</text>`).join('')}`, -110, ty - 20, 220, 24 + 19 * lt.length)}</g>`;
+  const esq = tqNivAct === b.id ? `<g data-tqh="1"><circle cx="${W}" cy="${H}" r="18" style="fill:transparent;cursor:nwse-resize"/><rect x="${W - 7}" y="${H - 7}" width="14" height="14" rx="3" style="fill:#1565c0;stroke:#fff;stroke-width:2;pointer-events:none"/></g>` : '';
+  return `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect x="${-W - 6}" y="${-H - 6}" width="${2 * W + 12}" height="${2 * H + 12}" fill="transparent"/>${liq}<path class="blq${sel ? ' sel' : ''}" d="${cuerpo}" style="fill:none" stroke-width="3"/>${tapa}${extra}${dot}${esq}${etiqueta(b, `<text class="nom" text-anchor="middle" y="${ty}">${esc(b.n)}</text>${lt.map((s, j) => `<text text-anchor="middle" y="${ty + 19 * (j + 1)}">${esc(s)}</text>`).join('')}`, -110, ty - 20, 220, 24 + 19 * lt.length)}</g>`;
 }
-const tqEquiv = q => { const v = parseFloat(String(q.P).replace(',', '.')); return isFinite(v) ? `Equivale a ${(v * FPA[q.uP]).toLocaleString('es', { maximumFractionDigits: 2 })} Pa` : 'Escribe la presión para ver su equivalente en pascales'; };
+const tqEquiv = q => {
+  if (q.mp === 'atm') return 'Presión atmosférica: 1 atm = 101 325 Pa';
+  const v = parseFloat(String(q.P).replace(',', '.'));
+  if (!isFinite(v)) return 'Escribe la presión para ver su equivalente en pascales';
+  const pa = v * FPA[q.uP], f = z => z.toLocaleString('es', { maximumFractionDigits: 2 });
+  return `Equivale a ${f(pa)} Pa${q.tp === 'man' ? ` (manométrica) · absoluta ${f(pa + 101325)} Pa` : ' (absoluta)'}`;
+};
 function hojaTanque(b) {
-  const q = tqDatos(b), k = tqTipo(b);
+  const q = tqDatos(b), k = tqTipo(b), atm = q.mp === 'atm';
   const opt = (l, v) => l.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
   return `<div class="card"><h3>Datos del tanque</h3>
-    <div class="info">${k === 'ab' ? 'Tanque totalmente abierto a la atmósfera.' : k === 'resp' ? 'Tanque cerrado con respiradero: la superficie queda a presión atmosférica.' : 'Tanque cerrado y presurizado.'} ${k === 'pres' ? 'Escribe la presión que hay sobre el líquido.' : 'Por defecto 1 atm (101 325 Pa); si estás a otra presión atmosférica, cámbiala.'}</div>
-    <label class="campo">Presión sobre el líquido<span style="white-space:nowrap"><input data-tq="P" inputmode="decimal" value="${esc(q.P)}" style="width:90px"> <select data-tq="uP" style="width:70px">${opt(UP_TQ, q.uP)}</select> <select data-tq="tp" style="width:120px"><option value="abs"${q.tp === 'abs' ? ' selected' : ''}>absoluta</option><option value="man"${q.tp === 'man' ? ' selected' : ''}>manométrica</option></select></span></label>
+    <div class="info">${k === 'ab' ? 'Tanque totalmente abierto a la atmósfera.' : k === 'resp' ? 'Tanque cerrado con respiradero: la superficie queda a presión atmosférica.' : 'Tanque cerrado y presurizado.'}</div>
+    <label class="campo">Presión sobre el líquido<select data-tq="mp" style="width:190px"><option value="atm"${atm ? ' selected' : ''}>Presión atmosférica (1 atm)</option><option value="man"${atm ? '' : ' selected'}>Introducir a mano</option></select></label>
+    <div id="tqman" style="display:${atm ? 'none' : ''}"><label class="campo">Valor<span style="white-space:nowrap"><input data-tq="P" inputmode="decimal" value="${esc(q.P)}" style="width:90px"> <select data-tq="uP" style="width:70px">${opt(UP_TQ, q.uP)}</select> <select data-tq="tp" style="width:120px"><option value="abs"${q.tp === 'abs' ? ' selected' : ''}>absoluta</option><option value="man"${q.tp === 'man' ? ' selected' : ''}>manométrica</option></select></span></label></div>
     <div class="info" id="tqpa">${tqEquiv(q)}</div>
-    <div class="info">Une una corriente al tanque donde quieras: según cómo la enganches será entrada o salida. Toca el puntito para elegir el tipo de entrada y arrástralo para moverlo por la pared. Doble clic sobre el agua muestra un botoncito para subir o bajar el nivel (solo visual).</div></div>`;
+    <label class="campo">Tamaño del tanque <b id="tqev">×${tqE(b).toFixed(2)}</b><input type="range" data-tq="esc" min="0.5" max="3" step="0.05" value="${tqE(b)}" style="width:100%"></label>
+    <div class="info">Une una corriente al tanque donde quieras: según cómo la enganches será entrada o salida. El tanque no necesita entrada ni salida para simular. Mantén pulsado el puntito azul y arrástralo: se mueve por todo el contorno del tanque. Toca el puntito para elegir el tipo de entrada. Doble clic sobre el agua muestra dos tiradores: el redondo sube o baja el nivel y el cuadrado de la esquina agranda o achica el tanque.</div></div>`;
 }
 function enlazaTanque(b) {
-  const h = $('#hoja'), q = tqDatos(b), pi = h.oninput, pc = h.onchange, eq = () => { const z = $('#tqpa'); if (z) z.textContent = tqEquiv(q); };
+  const h = $('#hoja'), q = tqDatos(b), pi = h.oninput, pc = h.onchange;
+  const eq = () => { const z = $('#tqpa'); if (z) z.textContent = tqEquiv(q); const m = $('#tqman'); if (m) m.style.display = q.mp === 'atm' ? 'none' : ''; const v = $('#tqev'); if (v) v.textContent = '×' + tqE(b).toFixed(2); };
   h.oninput = e => { if (pi) pi(e); const k = e.target.dataset.tq; if (!k || e.target.tagName === 'SELECT') return; q[k] = e.target.value; eq(); guardar(); lienzo(); };
   h.onchange = e => { if (pc) pc(e); const k = e.target.dataset.tq; if (!k) return; q[k] = e.target.value; eq(); guardar(); lienzo(); };
 }
@@ -160,6 +174,8 @@ function hojaConexionTq(ref) {
 let tqArr = null;
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest) return;
+  const hs = e.target.closest('[data-tqh]');
+  if (hs) { const b = bl(+hs.closest('[data-b]').dataset.b); if (!b) return; e.preventDefault(); e.stopPropagation(); snap(); tqArr = { tipo: 'esc', b }; return; }
   const hn = e.target.closest('[data-nvh]');
   if (hn) { const b = bl(+hn.closest('[data-b]').dataset.b); if (!b) return; e.preventDefault(); e.stopPropagation(); tqArr = { tipo: 'niv', b }; return; }
   const dc = e.target.closest('#diag [data-tqc]');
@@ -168,13 +184,17 @@ document.addEventListener('pointerdown', e => {
 }, true);
 addEventListener('pointermove', e => {
   if (!tqArr) return;
-  if (tqArr.tipo === 'niv') { const b = tqArr.b, p = enLienzo(e), by = P(b.x, b.y)[1]; tqDatos(b).niv = Math.max(.05, Math.min(.95, (by + TQ_H - p.y) / (2 * TQ_H))); return lienzo(); }
+  if (tqArr.tipo === 'niv') { const b = tqArr.b, p = enLienzo(e), by = P(b.x, b.y)[1]; tqDatos(b).niv = Math.max(.05, Math.min(.95, (by + tqH(b) - p.y) / (2 * tqH(b)))); return lienzo(); }
+  if (tqArr.tipo === 'esc') { const b = tqArr.b, p = enLienzo(e), [bx, by] = P(b.x, b.y); tqDatos(b).esc = +Math.max(.5, Math.min(3, ((p.x - bx) / TQ_W + (p.y - by) / TQ_H) / 2)).toFixed(2); return lienzo(); }
   if (!tqArr.movio && Math.hypot(e.clientX - tqArr.x, e.clientY - tqArr.y) < 5) return;
   const [i, kk] = tqArr.ref.split(':'), s = D.corr[+i], b = s && bl(kk === 'a' ? s.a : s.de); if (!b) return;
-  if (!tqArr.movio) { tqArr.movio = true; snap(); }
-  const p = enLienzo(e); puntoTq(s, kk, b, [p.x, p.y]); lienzo();
+  if (!tqArr.movio) { tqArr.movio = true; snap(); tqArr.L = tqPuerto(b, (s.tqp && s.tqp[kk]) || [0, 0]).L; }
+  const p = enLienzo(e); puntoTq(s, kk, b, [p.x, p.y]);
+  /* si el punto pasa a otro lado del tanque, la flecha de la corriente lo acompaña */
+  const L = tqPuerto(b, s.tqp[kk]).L; if (L !== tqArr.L) { tqArr.L = L; if (!(s.de && s.a)) colocarTq(s, b, kk); }
+  lienzo();
 });
-const finTq = () => { if (!tqArr) return; const a = tqArr; tqArr = null; if (a.tipo === 'niv' || a.movio) { guardar(); return lienzo(); } hojaConexionTq(a.ref); };
+const finTq = () => { if (!tqArr) return; const a = tqArr; tqArr = null; if (a.tipo === 'niv' || a.tipo === 'esc' || a.movio) { guardar(); return lienzo(); } hojaConexionTq(a.ref); };
 addEventListener('pointerup', finTq); addEventListener('pointercancel', () => { tqArr = null; });
 const esCodoE = n => /^Codo/.test(n);
 /* nombre con numeración propia: Tubería 1, Tubería 2…; Codo 1 de 90°, Codo 2 de 90°, Codo 1 de 45°…; otros equipos: nombre (1), (2)… */
@@ -192,7 +212,7 @@ function nombreNuevo(nom) {
 const esAcc = n => (['valv', 'codo'].includes(catEq[n]) || /^(Entrada|Orificio)/.test(n)) && !esCodoE(n);
 const tuboB = b => !!(b.eq && esTubo(b.eq));
 /* medio ancho y medio alto del bloque en pantalla: el tubo es largo y delgado */
-const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : tanqueB(b) ? [TQ_W, TQ_H] : [28, 28];
+const semi = b => tuboB(b) ? [(b.len || 160) / 2, 16] : tanqueB(b) ? [tqW(b), tqH(b)] : [28, 28];
 const inv = (X, Y) => ancho() ? [Y, X / 1.5] : [X, Y];
 const rad = t => (t.ang || 0) * Math.PI / 180;
 const dirT = t => [Math.cos(rad(t)), Math.sin(rad(t))];
@@ -966,7 +986,7 @@ function etiqueta(o, svg, x, y, w, h) {
 function lienzo() {
   migraNombres();
   roles(); sincAcc();
-  const h = ancho(); let lineas = '', tarjetas = '', minX = 0, minY = 0, maxX = h ? 900 : 390, maxY = h ? 390 : 620;
+  const h = ancho(); let lineas = '', tarjetas = '', puntosTq = '', minX = 0, minY = 0, maxX = h ? 900 : 390, maxY = h ? 390 : 620;
   const ang = (o, d) => h ? (d[0] >= o[0] ? 0 : 180) : (d[1] >= o[1] ? 90 : 270);
   /* hit = trazo transparente ancho para poder agarrar la línea con el mouse o el dedo */
   const linea = (a, b, fin, cls, hit) => {
@@ -1013,7 +1033,7 @@ function lienzo() {
     giro.set(key, haciaBloque ? ang : (ang + 180) % 360);
     const d = 'M' + (haciaBloque ? pts : [...pts].reverse()).map(p => p.join(' ')).join('L');
     lineas += `<path class="${cls}${extra}" d="${d}" ${haciaBloque ? `marker-end="url(#p-${extra.includes('en') ? 'e' : cls})"` : ''}/><path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>`;
-    if (key[0] !== 'e') { const ii = +key.slice(1), sx = D.corr[ii], bb = sx && bl(key[0] === 'a' ? sx.a : sx.de); if (bb && tanqueB(bb)) lineas += tqPunto(sx, key[0], puerto.get(key), ii); }
+    if (key[0] !== 'e') { const ii = +key.slice(1), sx = D.corr[ii], bb = sx && bl(key[0] === 'a' ? sx.a : sx.de); if (bb && tanqueB(bb)) puntosTq += tqPunto(sx, key[0], puerto.get(key), ii); }
   };
   D.corr.forEach((s, i) => {
     const pt = P(s.px, s.py), a = s.de && P(bl(s.de).x, bl(s.de).y), b = s.a && P(bl(s.a).x, bl(s.a).y), k = completa(i) ? 'm' : 'n', enl = a && b;
@@ -1063,7 +1083,7 @@ function lienzo() {
       tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${ta}) scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>`, -80, 30, 160, 22)}</g>`;
     } else if (tanqueB(b)) {
       const nl = tqLineas(b).length;
-      minX = Math.min(minX, x - 130); maxX = Math.max(maxX, x + 130); minY = Math.min(minY, y - 130 - 19 * nl); maxY = Math.max(maxY, y + 90);
+      minX = Math.min(minX, x - tqW(b) - 90); maxX = Math.max(maxX, x + tqW(b) + 90); minY = Math.min(minY, y - tqH(b) - 75 - 19 * nl); maxY = Math.max(maxY, y + tqH(b) + 35);
       tarjetas += dibujaTanque(b, x, y, origen === b.id);
     } else if (tuboB(b)) {
       const [hw] = semi(b), r = rad(b), ang = b.ang || 0, tr = ang > 90 && ang <= 270 ? 180 : 0;
@@ -1084,7 +1104,7 @@ function lienzo() {
   /* con zoom o desplazamiento manual la vista se conserva; si no, se ajusta al contenido */
   if (vista) $('#lz').setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
   else if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
-  $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}${flecha('e', '#ff6a00')}</defs>${lineas}${tarjetas}`;
+  $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}${flecha('e', '#ff6a00')}</defs>${lineas}${tarjetas}${puntosTq}`;
 }
 const aviso = t => $('#dsub').textContent = t;
 /* Simular: amarillo sin simular, verde solo si la simulación salió bien */
