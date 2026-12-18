@@ -113,6 +113,36 @@ const grupoUnido = t => {
   while (ch) { ch = false; D.bloques.forEach(a => { if (a.en2) { const A = bl(a.en), B = bl(a.en2); if (A && B && set.has(A) !== set.has(B)) { set.add(A); set.add(B); ch = true; } } }); }
   return set;
 };
+/* tuberías unidas por codos = un solo tramo: sus corrientes solo se conectan en los extremos.
+   La tubería de id menor representa al tramo en los balances */
+const repTramo = id => {
+  const b = bl(id); if (!b || !tuboB(b) || b.en) return id;
+  let m = id; grupoUnido(b).forEach(g => { if (g.id < m) m = g.id; }); return m;
+};
+const intermedia = b => tuboB(b) && !b.en && repTramo(b.id) !== b.id;
+/* resuelve con cada tramo como un solo bloque: las corrientes pasan a apuntar a su tubería representante */
+function conTramos(f) {
+  if (!D.bloques.some(intermedia)) return f();
+  const corr = D.corr, bloques = D.bloques, ener = D.ener, rep = new Map(bloques.map(b => [b.id, repTramo(b.id)]));
+  const r = id => rep.get(id) ?? id;
+  try {
+    D.corr = corr.map(c => ({ ...c, a: r(c.a), de: r(c.de) }));
+    D.ener = ener.map(e => ({ ...e, b: r(e.b) }));
+    D.bloques = bloques.filter(b => r(b.id) === b.id);
+    return f();
+  } finally { D.corr = corr; D.bloques = bloques; D.ener = ener; }
+}
+/* accesorios enganchados a una tubería (un codo entre dos tubos cuenta la mitad en cada una) */
+const accDe = t => D.bloques.filter(a => a.en && a.eq && !tuboB(a) && (a.en === t.id || a.en2 === t.id)).map(a => ({ n: a.n, eq: a.eq, mitad: !!a.en2 }));
+/* flujo másico (kg/h) que recorre el tramo: el de su corriente de entrada ya resuelta */
+function flujoTramo(t) {
+  if (!R) simular();
+  if (!R) return null;
+  const rp = repTramo(t.id), dentro = id => !!id && repTramo(id) === rp;
+  const i = D.corr.findIndex(c => dentro(c.a) && !dentro(c.de));
+  return i < 0 || !R[i] || !isFinite(R[i].F) ? null : R[i].F / 1000;
+}
+const ctxTubo = t => ({ accs: () => accDe(t), caudal: () => flujoTramo(t), tramo: () => grupoUnido(t).size });
 /* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
    Devuelve null (no hay dos tubos cerca), 'ok' o el texto de por qué no se puede */
 function unirCodo(o, p) {
@@ -345,14 +375,14 @@ function corrienteTren(c, t, r) {
 }
 /* resuelve por separado los trenes y el resto del diagrama, y junta los resultados */
 function resolverTodo() {
-  if (!D.trenes.length) { const r = resolver(); R = r; propagar(); return R; }
+  if (!D.trenes.length) return conTramos(() => { R = resolver(); propagar(); return R; });
   const corr = D.corr, bloques = D.bloques, mezcla = corr.find(c => { const e = [c.a, c.de].map(id => bl(id)).filter(Boolean); return e.some(b => (b.tren || 0) !== (c.tren || 0)); });
   if (mezcla) throw new Error(`${mezcla.n}: el evaporador de efectos todavía no se puede conectar con otros equipos.`);
   let base = [];
   base.ext = [];
   try {
     D.corr = corr.filter(c => !c.tren); D.bloques = bloques.filter(b => !b.tren);
-    if (D.corr.length || D.bloques.length) { R = resolver(); propagar(); base = R; }
+    if (D.corr.length || D.bloques.length) { conTramos(() => { R = resolver(); propagar(); }); base = R; }
   } finally { D.corr = corr; D.bloques = bloques; }
   const trenes = new Map(D.trenes.map(t => [t.id, resolverTren(t)]));
   let j = 0;
@@ -448,6 +478,8 @@ const base = (r, d) => r.nu[d.c] < 0 ? d.c : Object.keys(r.nu).find(c => r.nu[c]
 const cp = n => /agua|vinagre/i.test(n) ? 4.18 : /grasa|aceite/i.test(n) ? 2.0 : /prote/i.test(n) ? 2.0 : /lactosa|az[uú]car|carbo/i.test(n) ? 1.55 : /ceniza|sal/i.test(n) ? 1.1 : 4.18;
 function calor(b) {
   if (b.tren) { const r = R && R.trenes && R.trenes.get(b.tren); return r ? r.Q[b.k - 1] * 3600 : null; }
+  if (intermedia(b)) return 0; /* tubería intermedia de un tramo: no tiene corrientes propias */
+  const tub = tuboB(b), mio = id => id === b.id || (tub && !!id && repTramo(id) === b.id);
   let Q = 0, T0 = null;
   if (b.t === 'rea') {
     if (!R) return null;
@@ -461,7 +493,7 @@ function calor(b) {
     T0 = t.length ? t.reduce((x, y) => x + y) / t.length : 25;
   }
   for (const [i, s] of D.corr.entries()) {
-    const sg = s.de === b.id ? 1 : s.a === b.id ? -1 : 0; if (!sg) continue;
+    const sg = mio(s.de) ? 1 : mio(s.a) ? -1 : 0; if (!sg) continue;
     const T = R[i].T ?? T0; if (T == null) return null;
     const m = R[i].F / (D.unidad === 'g/h' ? 1000 : 1);
     const v = ideal() ? fase(R[i], T) : null, mz = v > 0 && v < 1 ? molares(R[i].x) : null;
@@ -881,8 +913,10 @@ function pintar() {
 function mensajes() {
   const m = [];
   D.bloques.forEach(b => {
-    if (!D.corr.some(c => c.a === b.id)) m.push(`${b.n}: requiere una corriente de entrada`);
-    if (!D.corr.some(c => c.de === b.id)) m.push(`${b.n}: requiere una corriente de salida`);
+    if (b.en || intermedia(b)) return; /* accesorios, codos y tuberías intermedias no llevan corrientes */
+    const mio = id => id === b.id || (tuboB(b) && !!id && repTramo(id) === b.id);
+    if (!D.corr.some(c => mio(c.a))) m.push(`${b.n}: requiere una corriente de entrada`);
+    if (!D.corr.some(c => mio(c.de))) m.push(`${b.n}: requiere una corriente de salida`);
   });
   D.corr.forEach(c => {
     if (!c.a && !c.de) m.push(`Corriente ${c.n}: sin conectar`);
@@ -983,7 +1017,7 @@ function hojaBloque(b, nota = '', bien = false) {
     <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
   const falta = !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
-  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
+  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
   ${salidasReactor(b)}
@@ -1000,7 +1034,7 @@ function hojaBloque(b, nota = '', bien = false) {
     guardar();
   };
   $('#hoja').dataset.b = b.id;
-  if (b.eq && esTubo(b.eq) && window.Tuberias) Tuberias.enlazar($('#hoja'), b, guardar);
+  if (b.eq && esTubo(b.eq) && window.Tuberias) Tuberias.enlazar($('#hoja'), b, guardar, ctxTubo(b));
 }
 /* conecta una corriente existente al bloque o crea una nueva con ese nombre */
 function asignar(b, k, nombre) {
