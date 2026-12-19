@@ -1,4 +1,4 @@
-# TermoBalance · Versión 1
+# TermoBalance
 
 Programa para balances de materia y energía, diagramas de proceso, tablas de vapor, ecuación de Antoine y tuberías. Funciona en el navegador y se puede instalar como app (PWA).
 
