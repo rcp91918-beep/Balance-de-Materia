@@ -340,6 +340,96 @@ const ctxTubo = t => ({
   accs: () => accDe(t), tubos: () => D.bloques.filter(tuboB), bombaTxt: id => { const a = bl(id); return a && window.Tuberias ? Tuberias.bombaTxt(a, ctxBomba(a)) : ''; }, caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
   unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), unidadesP: () => unidades('p'), convP: (v, u, i) => conv(v, 'p', u, i), redibujar: () => lienzo()
 });
+/* ---------- sistema de tuberías: altura entre entrada y salida e información general (real e ideal) ---------- */
+const UALT = { m: 1, cm: .01, mm: .001, ft: .3048, in: .0254 };
+/* tuberías del mismo sistema: las unidas con codos y las que siguen en serie por una corriente entre dos tuberías */
+function sistemaTubos(t) {
+  const set = new Set(grupoUnido(t)); let ch = true;
+  while (ch) {
+    ch = false;
+    D.corr.forEach(c => {
+      const A = bl(c.a), B = bl(c.de);
+      if (A && B && tuboB(A) && tuboB(B) && !A.en && !B.en && set.has(A) !== set.has(B)) { grupoUnido(set.has(A) ? B : A).forEach(g => set.add(g)); ch = true; }
+    });
+  }
+  return [...set].filter(g => tuboB(g)).sort((p, q) => p.id - q.id);
+}
+const altM = a => { const v = num(a && a.v); return a && !vacio(a.v) && isFinite(v) ? Math.abs(v) * (UALT[a.u] || 1) : null; };
+/* punto de la superficie libre del líquido de un tanque (coordenadas del lienzo); lado: +1 pared derecha, −1 izquierda */
+const supTq = (tq, lado) => { const [bx, by] = P(tq.x, tq.y), H = tqH(tq); return [bx + lado * tqW(tq), by + Math.round(H - 2 * H * tqDatos(tq).niv)]; };
+function ctxSistema(t) {
+  const tubes = sistemaTubos(t), ids = new Set(tubes.map(x => x.id)), dentro = id => !!id && ids.has(id), rep = tubes[0];
+  const cIn = D.corr.find(s => dentro(s.a) && !dentro(s.de)), cOut = D.corr.find(s => dentro(s.de) && !dentro(s.a));
+  const bIn = cIn && bl(cIn.de), bOut = cOut && bl(cOut.a), tIn = !!(bIn && tanqueB(bIn)), tOut = !!(bOut && tanqueB(bOut));
+  const pCor = s => vacio(s.p) || !isFinite(num(s.p)) ? null : num(s.p);
+  const tuboIn = cIn && tuboB(bl(cIn.a)) ? bl(cIn.a) : tubes[0], tuboOut = cOut && tuboB(bl(cOut.de)) ? bl(cOut.de) : tubes[tubes.length - 1];
+  const eI = finTubo(tuboIn, 'l'), eO = finTubo(tuboOut, 'r');
+  const A = tIn ? supTq(bIn, P(bIn.x, bIn.y)[0] <= eO[0] ? 1 : -1) : eI, B = tOut ? supTq(bOut, P(bOut.x, bOut.y)[0] >= eI[0] ? -1 : 1) : eO;
+  const alt = rep.alt || {}, hm = altM(alt), geoDir = B[1] >= A[1] ? 'down' : 'up', dir = alt.dir || geoDir;
+  return { tubos: tubes.map(b => ({ b, ctx: ctxTubo(b) })), tubes, ids, rep, cIn, cOut, bIn, bOut, tIn, tOut, tuboIn, tuboOut,
+    pin: cIn ? (tIn ? tqAtm(bIn) : pCor(cIn)) : null, pout: cOut ? (tOut ? tqAtm(bOut) : pCor(cOut)) : null, v0in: tIn, v0out: tOut,
+    dzSis: hm == null ? null : (dir === 'up' ? 1 : -1) * hm, A, B, geoDir, dir, alt };
+}
+/* línea segmentada con la altura de cada sistema (entre superficies libres del líquido, o entre la entrada y la salida de la tubería) */
+function dibujaAlturas() {
+  let svg = '', x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const vistos = new Set();
+  D.bloques.forEach(t => {
+    if (!tuboB(t) || t.en || vistos.has(t.id)) return;
+    const tubes = sistemaTubos(t); tubes.forEach(x => vistos.add(x.id));
+    if ((tubes[0].alt || {}).ver === false) return;
+    const c = ctxSistema(t), [xA, yA] = c.A, [xB, yB] = c.B, s = xA <= xB ? 1 : -1, xm = Math.round(xA + s * 70);
+    const txt = altM(c.alt) == null ? 'Altura = ?' : `Altura = ${c.alt.v} ${c.alt.u || 'm'}`;
+    const ya = Math.min(yA, yB), yb = Math.max(yA, yB), dy = yb - ya, ym = (ya + yb) / 2, w = 34 + 9 * txt.length;
+    const ln = (a, b, y) => `<path d="M${Math.round(a)} ${Math.round(y)}H${Math.round(b)}" style="fill:none;stroke:#1565c0;stroke-width:1.6;stroke-dasharray:2 5;stroke-linecap:round;pointer-events:none"/>`;
+    const fl = dy > 10 ? `<path d="M${xm} ${ya + 1}V${yb - 1}M${xm - 4} ${ya + 8}L${xm} ${ya + 1}L${xm + 4} ${ya + 8}M${xm - 4} ${yb - 8}L${xm} ${yb - 1}L${xm + 4} ${yb - 8}" style="fill:none;stroke:#1565c0;stroke-width:1.8;pointer-events:none"/>` : '';
+    const tx = xm + s * 10, ty = dy > 26 ? ym + 5 : ya - 8;
+    svg += `<g data-alt="${tubes[0].id}" style="cursor:pointer"><title>Doble clic para escribir la altura</title>${ln(xA, xm + s * 100, yA)}${ln(xm - s * 30, xB, yB)}${fl}<rect x="${s > 0 ? xm - 14 : xm - w + 14}" y="${Math.min(ya - 22, ym - 14)}" width="${w}" height="${Math.max(dy + 30, 40)}" fill="transparent"/><text x="${tx}" y="${ty}" text-anchor="${s > 0 ? 'start' : 'end'}" style="font-size:15px;pointer-events:none">${esc(txt)}</text></g>`;
+    x0 = Math.min(x0, xA, xB, xm - w) - 20; x1 = Math.max(x1, xA, xB, xm + w) + 20; y0 = Math.min(y0, ya - 30); y1 = Math.max(y1, yb + 20);
+  });
+  return { svg, x0, y0, x1, y1 };
+}
+let altT = { k: 0, t: 0 };
+function hojaAltura(id) {
+  const rep = bl(id); if (!rep) return;
+  const alt = rep.alt = Object.assign({ v: '', u: 'm' }, rep.alt || {}), c = ctxSistema(rep), dir = alt.dir || c.geoDir;
+  const de = c.tIn ? `la superficie libre del líquido de «${esc(c.bIn.n)}»` : `la entrada de «${esc(c.tuboIn.n)}»`, a = c.tOut ? `la superficie libre del líquido de «${esc(c.bOut.n)}»` : `la salida de «${esc(c.tuboOut.n)}»`;
+  hoja(`<h2>Altura del sistema</h2><div class="info">Diferencia de altura entre ${de} y ${a}. Se usa en la ecuación de energía de la información general del sistema.</div>
+  <label class="campo">Altura<span style="white-space:nowrap"><input data-ah="v" inputmode="decimal" value="${esc(alt.v)}" placeholder="Ej. 5" style="width:100px"> <select data-ah="u" style="width:80px">${Object.keys(UALT).map(u => `<option${u === (alt.u || 'm') ? ' selected' : ''}>${u}</option>`).join('')}</select></span></label>
+  <label class="campo">La salida está<select data-ah="dir"><option value="down"${dir === 'down' ? ' selected' : ''}>más abajo (el fluido baja)</option><option value="up"${dir === 'up' ? ' selected' : ''}>más arriba (el fluido sube)</option></select></label>
+  <label style="display:block;margin:8px 0"><input type="checkbox" data-ah="ver"${alt.ver === false ? '' : ' checked'}> Mostrar la línea de altura en el diagrama</label>
+  <button class="grande" data-d="sistinfo" data-o="${rep.id}">Ver información general del sistema</button><button class="btn" data-d="cerrar">Cerrar</button>`);
+  const h = $('#hoja');
+  h.oninput = e => { if (e.target.dataset.ah !== 'v') return; alt.v = e.target.value; if (!alt.dir) alt.dir = dir; guardar(); lienzo(); };
+  h.onchange = e => { const k = e.target.dataset.ah; if (!k || k === 'v') return; if (k === 'ver') alt.ver = e.target.checked; else alt[k] = e.target.value; guardar(); lienzo(); };
+}
+let sisId = 0, sisModo = 'real', sisUP = '';
+function hojaSistema(t) {
+  if (!window.Tuberias || !Tuberias.sistema) return hoja('<div class="mal">Falta tuberias.js actualizado.</div>');
+  const err = R ? '' : simular(), c = ctxSistema(t), o = Tuberias.sistema(c); sisId = c.rep.id;
+  const nf = v => v == null || !isFinite(v) ? '?' : String(+(+v).toPrecision(5)), fila = (a, v) => `<tr><td>${a}</td><td><b>${v}</b></td></tr>`;
+  const lp = unidades('p'), uP = lp.includes(sisUP) ? sisUP : lp.includes('kPa') ? 'kPa' : lp[0], pr = Pa => nf(+conv(Pa / 101325, 'p', uP, 1)) + ' ' + uP;
+  const lq = unidades('Q'), uW = lq.includes('kW') ? 'kW' : lq.includes('hp') ? 'hp' : lq[0], pw = W => nf(+conv(W * 3.6, 'Q', uW, 1)) + ' ' + uW;
+  const lv = unidades('V')[0], de = c.tIn ? `superficie de «${esc(c.bIn.n)}»` : `entrada de «${esc(c.tuboIn.n)}»`, a = c.tOut ? `superficie de «${esc(c.bOut.n)}»` : `salida de «${esc(c.tuboOut.n)}»`;
+  const cab = `<div class="seg">${[['real', 'Real'], ['ideal', 'Ideal'], ['ambos', 'Real e ideal']].map(([k, n]) => `<button data-d="sismod" data-o="${k}" class="${sisModo === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <label class="campo">Unidad de presión<select data-su="1" style="width:100px">${lp.map(u => `<option${u === uP ? ' selected' : ''}>${u}</option>`).join('')}</select></label>`;
+  let cuerpo = '';
+  if (!o.ok) cuerpo = `<div class="mal">${[err, ...o.notas].filter(Boolean).map(esc).join('<br>') || 'Faltan datos.'}</div>`;
+  else {
+    const sist = `<div class="card"><h3>Sistema</h3><table>${fila('Tuberías incluidas', c.tubes.map(x => esc(x.n)).join(', '))}${fila('Entre', `${de} y ${a}`)}${fila('Caudal', nf(+conv(o.Qh, 'V', lv, 1)) + ' ' + lv)}${fila('Densidad ρ · peso específico γ', nf(o.rho) + ' kg/m³ · ' + nf(o.gam) + ' N/m³')}${fila('Altura Δz (salida − entrada)', nf(o.dz) + ' m' + (o.dzSis ? '' : ' <small>(suma de los Δz de las tuberías)</small>'))}</table><button class="btn" data-d="altura" data-o="${c.rep.id}">${o.dzSis ? 'Cambiar la altura' : 'Escribir la altura'}</button></div>`;
+    const base = `${fila('Presión ΔP/γ', nf(o.hp) + ' m')}${fila('Elevación Δz', nf(o.dz) + ' m')}${fila('Velocidad Δ(v²/2g)', nf(o.hv) + ' m')}`;
+    const ideal = `<div class="card"><h3>Ideal (Bernoulli, sin fricción ni accesorios)</h3><table>${base}${fila('Carga ideal necesaria', nf(o.Hideal) + ' m')}${o.Hideal > 0 ? fila('Potencia hidráulica ideal (γ·Q·H)', pw(o.gam * o.Qh / 3600 * o.Hideal)) : ''}${c.tIn && o.vTor != null && isFinite(Tuberias.diametro(c.tuboOut)) ? fila('Velocidad ideal de salida (Torricelli)', nf(o.vTor) + ' m/s') + fila('Caudal ideal de descarga', nf(+conv(o.vTor * Math.PI * Tuberias.diametro(c.tuboOut) ** 2 / 4 * 3600, 'V', lv, 1)) + ' ' + lv) : ''}</table>${o.Hideal < 0 ? '<small>Carga negativa: sin pérdidas sobraría energía; el fluido llegaría a la salida con ese exceso.</small>' : ''}</div>`;
+    const real = `<div class="card"><h3>Real (con fricción y accesorios)</h3><table>${base}${fila('Pérdida por fricción hf', nf(o.hf) + ' m')}${fila('Pérdida por accesorios hm', nf(o.hm) + ' m')}${fila('Pérdida total hL', nf(o.hL) + ' m')}${fila('Carga necesaria del sistema', nf(o.Hreq) + ' m')}${fila('Caída de presión por pérdidas', pr(o.dPL))}${fila('Caída de presión por altura (γ·Δz)', pr(o.dPz))}${fila('Caída de presión total (pérdidas + altura)', pr(o.dPtot))}${o.Hreq > 0 ? fila('Potencia hidráulica necesaria (γ·Q·H)', pw(o.gam * o.Qh / 3600 * o.Hreq)) : ''}</table>${o.Hreq < 0 ? '<small>Carga negativa: sobra energía con este caudal; hay que estrangular (válvula) o el caudal real sería mayor.</small>' : ''}
+      <div class="scroll"><table><tr><th>Tubería</th><th>v (m/s)</th><th>Re</th><th>f</th><th>hf (m)</th><th>hm (m)</th></tr>${o.tubos.map(x => `<tr><td>${esc(x.n)}</td><td>${nf(x.V)}</td><td>${Math.round(x.Re)}</td><td>${nf(x.f)}</td><td>${nf(x.hf)}</td><td>${nf(x.hm)}</td></tr>`).join('')}</table></div></div>`;
+    const bs = D.bloques.filter(p => p.eq && esBomba(p.eq) && p.en && c.ids.has(p.en)).map(p => { const r = Tuberias.resultadoBomba(p, ctxBomba(p)); return fila(esc(p.n) + (r.s > 0 ? ' · hA' : ' · hR'), r.mag == null ? '?' : nf(r.mag) + ' m' + (r.Pe == null ? '' : ' · ' + pw(r.Pe))); }).join('');
+    cuerpo = sist + (sisModo !== 'ideal' ? real : '') + (sisModo !== 'real' ? ideal : '') + (bs ? `<div class="card"><h3>Bombas del sistema</h3><table>${bs}</table></div>` : '') + o.notas.map(n => `<small>${esc(n)}</small>`).join('<br>');
+  }
+  hoja(`<h2>Información general del sistema</h2>${cab}${cuerpo}<label style="display:block;margin:8px 0"><input type="checkbox" data-sv="1"${(c.rep.alt || {}).ver === false ? '' : ' checked'}> Mostrar la línea de altura en el diagrama</label><button class="btn" data-d="cerrar">Cerrar</button>`);
+  const h = $('#hoja'); h.oninput = null;
+  h.onchange = e => {
+    if (e.target.dataset.su != null) { sisUP = e.target.value; hojaSistema(c.rep); }
+    if (e.target.dataset.sv != null) { c.rep.alt = Object.assign({ v: '', u: 'm' }, c.rep.alt || {}); c.rep.alt.ver = e.target.checked; guardar(); lienzo(); }
+  };
+}
 /* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
    Devuelve null (no hay dos tubos cerca), 'ok' o el texto de por qué no se puede */
 function unirCodo(o, p) {
@@ -1147,13 +1237,14 @@ function lienzo() {
       tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text class="nom" text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${esc(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
+  const altD = dibujaAlturas(); if (altD.svg) { minX = Math.min(minX, altD.x0); maxX = Math.max(maxX, altD.x1); minY = Math.min(minY, altD.y0); maxY = Math.max(maxY, altD.y1); }
   /* deja sitio a la paleta para que no tape el último efecto */
   if (D.trenes.length && ancho() && !$('#diag').classList.contains('sinpal')) maxX += (maxX - minX) * .2;
   const flecha = (c, col) => `<marker id="p-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
   /* con zoom o desplazamiento manual la vista se conserva; si no, se ajusta al contenido */
   if (vista) $('#lz').setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
   else if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
-  $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}${flecha('e', '#ff6a00')}</defs>${lineas}${tarjetas}${puntosTq}`;
+  $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}${flecha('e', '#ff6a00')}</defs>${lineas}${tarjetas}${altD.svg}${puntosTq}`;
 }
 const aviso = t => $('#dsub').textContent = t;
 /* Simular: amarillo sin simular, verde solo si la simulación salió bien */
@@ -1280,7 +1371,7 @@ function hojaBloque(b, nota = '', bien = false) {
     <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
   const falta = tanqueB(b) || (!D.corr.some(c => c.a === b.id || c.de === b.id) && !D.ener.some(e => e.b === b.id)) ? '' : !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
-  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}${b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.formularioBomba(b, ctxBomba(b)) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
+  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="sistinfo" data-o="${b.id}">Mostrar información general del sistema</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}${b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.formularioBomba(b, ctxBomba(b)) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
   ${salidasReactor(b)}
@@ -1497,12 +1588,29 @@ function irHoja(i) {
   LIB.hojas[LIB.act] = D; LIB.act = i; D = LIB.hojas[i];
   hist = []; R = null; bor = {}; vista = null; modo = ''; origen = 0; guardar(); pestana(pest);
 }
+const NOM_MOD = { sin: 'sin modelo', ideal: 'ideal', unifac: 'UNIFAC', pr: 'Peng-Robinson', srk: 'SRK' };
+const resumenHoja = h => `${h.comps.length ? h.comps.length + ' compuesto' + (h.comps.length > 1 ? 's' : '') : 'sin compuestos'} · ${h.modelo ? 'modelo ' + (NOM_MOD[h.modelo] || h.modelo) : 'sin modelo'}`;
+/* al agregar una hoja se pregunta de dónde tomar los compuestos y el modelo termodinámico (o empezar de cero) */
 function nuevaHoja() {
-  const n = JSON.parse(JSON.stringify(D));
-  n.bloques = []; n.corr = []; n.reac = []; n.ener = []; n.trenes = []; n.id = 1; delete n.xl;
+  LIB.hojas[LIB.act] = D;
+  const nom = i => i === LIB.act ? D.hn : LIB.hojas[i].hn;
+  const detalle = v => v === 'N' ? 'La hoja nueva empieza vacía: tendrás que elegir los compuestos y el modelo termodinámico.' : `Se copiarán de «${esc(nom(+v))}»: ${esc(LIB.hojas[+v].comps.join(', ') || 'sin compuestos')} · ${LIB.hojas[+v].modelo ? 'modelo ' + esc(NOM_MOD[LIB.hojas[+v].modelo] || LIB.hojas[+v].modelo) : 'sin modelo'}. El diagrama de la hoja nueva queda vacío.`;
+  hoja(`<h2>Nueva hoja</h2><div class="info">¿Qué compuestos y modelo termodinámico usará la hoja nueva?</div>
+  <label class="campo" style="flex-direction:column;align-items:stretch">Mantener los de<select id="hsrc" style="width:100%">${LIB.hojas.map((h, i) => `<option value="${i}"${i === LIB.act ? ' selected' : ''}>${esc(nom(i))} (${esc(resumenHoja(h))})</option>`).join('')}<option value="N">Nuevos: empezar desde cero</option></select></label>
+  <div class="info" id="hdet">${detalle(String(LIB.act))}</div>
+  <button class="grande" data-d="hnuevaok">Crear hoja</button><button class="btn" data-d="cerrar">Cancelar</button>`);
+  $('#hoja').oninput = null; $('#hoja').onchange = e => { if (e.target.id === 'hsrc') $('#hdet').innerHTML = detalle(e.target.value); };
+}
+function nuevaHojaOk() {
+  const v = $('#hsrc') ? $('#hsrc').value : String(LIB.act); LIB.hojas[LIB.act] = D;
+  let n;
+  if (v === 'N') n = { unidad: D.unidad, comps: [], id: 1, bloques: [], corr: [], reac: [], ener: [], trenes: [], nombre: D.nombre, labv: 2 };
+  else { n = JSON.parse(JSON.stringify(LIB.hojas[+v])); n.bloques = []; n.corr = []; n.reac = []; n.ener = []; n.trenes = []; n.id = 1; delete n.xl; }
   let k = LIB.hojas.length + 1, nom = 'Hoja' + k; while (LIB.hojas.some((h, i) => (i === LIB.act ? D.hn : h.hn) === nom)) nom = 'Hoja' + (++k);
-  n.hn = nom; LIB.hojas[LIB.act] = D; LIB.hojas.push(n); LIB.act = LIB.hojas.length - 1; D = n;
-  hist = []; R = null; bor = {}; vista = null; modo = ''; origen = 0; guardar(); pestana(pest === 'menu' || pest === 'xl' ? 'sim' : pest);
+  n.hn = nom; LIB.hojas.push(n); LIB.act = LIB.hojas.length - 1; D = n;
+  $('#hoja').onchange = null; $('#hoja').hidden = true; posHoja = null;
+  hist = []; R = null; bor = {}; vista = null; modo = ''; origen = 0; subv = 'comp'; guardar();
+  if (v === 'N') pestana('comp', 'comp'); else pestana(pest === 'menu' || pest === 'xl' ? 'sim' : pest);
 }
 function hojaMenu() {
   hoja(`<h2>Hoja</h2><label class="campo" style="flex-direction:column;align-items:stretch">Nombre de la hoja<input id="hnomi" type="text" maxlength="31" value="${esc(D.hn)}" style="width:100%"></label>
@@ -1931,6 +2039,10 @@ const clic = e => {
   if (d === 'hsel') { const i = +v; if (i === LIB.act) hojaMenu(); else irHoja(i); }
   if (d === 'hocultar') { $('#diag').classList.toggle('sinhojas'); posBarra(); }
   if (d === 'hnueva') nuevaHoja();
+  if (d === 'hnuevaok') nuevaHojaOk();
+  if (d === 'sistinfo') { const r = bl(+v); if (r) hojaSistema(r); }
+  if (d === 'sismod') { sisModo = v; const r = bl(sisId); if (r) hojaSistema(r); }
+  if (d === 'altura') hojaAltura(+v);
   if (d === 'hnom') renombrarHoja();
   if (d === 'hbor') borrarHoja();
   if (d === 'paleta') { sinPaleta = !sinPaleta; anotar('ent_paleta', sinPaleta ? 'no' : 'si'); aspecto(); }
@@ -2005,6 +2117,12 @@ $('#diag').addEventListener('input', e => { if (e.target.id === 'buscar') { busc
 $('#diag').addEventListener('contextmenu', e => {
   const g = e.target.closest('#lz [data-s]'); if (!g) return;
   e.preventDefault(); arr = null; hojaCorriente(D.corr[g.dataset.s], 'ver');
+});
+/* doble clic en la línea de altura: escribir la altura del sistema */
+$('#lz').addEventListener('click', e => {
+  const g = e.target.closest && e.target.closest('[data-alt]'); if (!g || modo) return;
+  const k = g.dataset.alt, ahora = Date.now();
+  if (altT.k === k && ahora - altT.t < 450) { altT = { k: 0, t: 0 }; hojaAltura(+k); } else altT = { k, t: ahora };
 });
 /* ---------- zoom y desplazamiento de la pantalla ---------- */
 function visible() {
@@ -2105,8 +2223,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión V2</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión V2</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión V2.1</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión V2.1</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
