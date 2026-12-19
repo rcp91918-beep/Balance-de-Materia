@@ -430,6 +430,67 @@ function hojaSistema(t) {
     if (e.target.dataset.sv != null) { c.rep.alt = Object.assign({ v: '', u: 'm' }, c.rep.alt || {}); c.rep.alt.ver = e.target.checked; guardar(); lienzo(); }
   };
 }
+/* ---------- información general: se marcan los datos y salen en cuadritos en el diagrama ---------- */
+const INFO_SIS = [
+  ['Sistema', [['Q', 'Caudal', 'Caudal Q'], ['rho', 'Densidad ρ', 'ρ'], ['gam', 'Peso específico γ', 'γ'], ['dz', 'Altura Δz', 'Δz'], ['hp', 'Presión ΔP/γ', 'ΔP/γ'], ['hv', 'Velocidad Δ(v²/2g)', 'Δ(v²/2g)'], ['hf', 'Pérdida por fricción hf', 'hf'], ['hm', 'Pérdida por accesorios hm', 'hm'], ['hL', 'Pérdida total hL', 'hL'],
+    ['Hreq', 'Carga necesaria (real)', 'H necesaria'], ['Hid', 'Carga ideal necesaria', 'H ideal'], ['dPL', 'Caída de presión por pérdidas', 'ΔP pérdidas'], ['dPz', 'Caída de presión por altura', 'ΔP altura'], ['dPt', 'Caída de presión total', 'ΔP total'], ['Wreq', 'Potencia hidráulica necesaria', 'Pot. necesaria'], ['Wid', 'Potencia hidráulica ideal', 'Pot. ideal'], ['vTor', 'Velocidad ideal de salida (Torricelli)', 'v Torricelli']]],
+  ['Tuberías (un cuadrito por tubería)', [['tv', 'Velocidad v', 'v'], ['tRe', 'Reynolds Re', 'Re'], ['tf', 'Factor de fricción f', 'f'], ['thf', 'Pérdida por fricción hf', 'hf'], ['thm', 'Pérdida por accesorios hm', 'hm']]],
+  ['Bombas (un cuadrito por bomba)', [['bh', 'hA / hR', 'hA / hR'], ['bP', 'Potencia de entrada', 'Potencia']]]
+];
+function infoCajas(c, sel) {
+  const has = k => sel.includes(k); let o = null;
+  try { o = window.Tuberias && Tuberias.sistema ? Tuberias.sistema(c) : null; } catch (e) { o = null; }
+  const ok = !!(o && o.ok), nf = v => v == null || !isFinite(v) ? '?' : String(+(+v).toPrecision(5));
+  const lp = unidades('p'), uP = lp.includes(sisUP) ? sisUP : lp.includes('kPa') ? 'kPa' : lp[0], pr = Pa => nf(+conv(Pa / 101325, 'p', uP, 1)) + ' ' + uP;
+  const lq = unidades('Q'), uW = lq.includes('kW') ? 'kW' : lq.includes('hp') ? 'hp' : lq[0], pw = W => nf(+conv(W * 3.6, 'Q', uW, 1)) + ' ' + uW, lv = unidades('V')[0];
+  const cur = k => (INFO_SIS.flatMap(g => g[1]).find(x => x[0] === k) || [])[2] || k, cajas = [], S = [];
+  const add = (k, f) => { if (has(k)) { let v = '?'; try { if (ok) v = f(); } catch (e) {} S.push([cur(k), v]); } };
+  add('Q', () => nf(+conv(o.Qh, 'V', lv, 1)) + ' ' + lv); add('rho', () => nf(o.rho) + ' kg/m³'); add('gam', () => nf(o.gam) + ' N/m³');
+  add('dz', () => nf(o.dz) + ' m'); add('hp', () => nf(o.hp) + ' m'); add('hv', () => nf(o.hv) + ' m');
+  add('hf', () => nf(o.hf) + ' m'); add('hm', () => nf(o.hm) + ' m'); add('hL', () => nf(o.hL) + ' m');
+  add('Hreq', () => nf(o.Hreq) + ' m'); add('Hid', () => nf(o.Hideal) + ' m');
+  add('dPL', () => pr(o.dPL)); add('dPz', () => pr(o.dPz)); add('dPt', () => pr(o.dPtot));
+  add('Wreq', () => o.Hreq > 0 ? pw(o.gam * o.Qh / 3600 * o.Hreq) : '—'); add('Wid', () => o.Hideal > 0 ? pw(o.gam * o.Qh / 3600 * o.Hideal) : '—');
+  add('vTor', () => o.vTor != null ? nf(o.vTor) + ' m/s' : '—');
+  if (S.length) cajas.push({ t: 'Sistema', f: S });
+  const tk = [['tv', 'V', ' m/s'], ['tRe', 'Re', ''], ['tf', 'f', ''], ['thf', 'hf', ' m'], ['thm', 'hm', ' m']].filter(x => has(x[0]));
+  if (tk.length) (ok ? o.tubos : c.tubes).forEach(x => cajas.push({ t: x.n, f: tk.map(([k, p, u]) => [cur(k), ok && x[p] != null && isFinite(x[p]) ? (k === 'tRe' ? String(Math.round(x[p])) : nf(x[p])) + u : '?']) }));
+  if ((has('bh') || has('bP')) && window.Tuberias && Tuberias.resultadoBomba) D.bloques.filter(p => p.eq && esBomba(p.eq) && p.en && c.ids.has(p.en)).forEach(p => {
+    let r = null; try { r = Tuberias.resultadoBomba(p, ctxBomba(p)); } catch (e) {} const f = [];
+    if (has('bh')) f.push([r && r.s > 0 ? 'hA' : r ? 'hR' : 'hA / hR', r && r.mag != null ? nf(r.mag) + ' m' : '?']);
+    if (has('bP')) f.push(['Potencia', r && r.Pe != null ? pw(r.Pe) : '?']);
+    cajas.push({ t: p.n, f });
+  });
+  return cajas;
+}
+function dibujaInfoSis() {
+  let svg = '', x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const vistos = new Set();
+  D.bloques.forEach(t => {
+    if (!tuboB(t) || t.en || vistos.has(t.id)) return;
+    const tubes = sistemaTubos(t); tubes.forEach(x => vistos.add(x.id));
+    const sel = (tubes[0].alt || {}).info; if (!sel || !sel.length) return;
+    const c = ctxSistema(t), cajas = infoCajas(c, sel); if (!cajas.length) return;
+    const TW = 236, C1 = 112, RH = 26; let xl = 1e9;
+    D.bloques.forEach(b => { const bx = P(b.x, b.y)[0]; xl = Math.min(xl, bx - (tanqueB(b) ? tqW(b) + 90 : tuboB(b) ? semi(b)[0] + 40 : 110)); });
+    const X = Math.round(xl - TW - 30); let Y = Math.round(Math.min(c.A[1], c.B[1]) - 10); const Yi = Y;
+    cajas.forEach(({ t: titulo, f }) => {
+      const n = f.length, H = RH * n;
+      svg += `<g data-info="${tubes[0].id}" style="cursor:pointer"><title>Doble clic para elegir qué datos mostrar</title><text class="nom" x="${X}" y="${Y + 14}">${esc(titulo)}</text><g class="tabla"><rect class="tbl" x="${X}" y="${Y + 22}" width="${TW}" height="${H}"/><line class="tbl" x1="${X + C1}" x2="${X + C1}" y1="${Y + 22}" y2="${Y + 22 + H}"/>${f.map(([a, b], j) => `${j ? `<line class="tbl" x1="${X}" x2="${X + TW}" y1="${Y + 22 + RH * j}" y2="${Y + 22 + RH * j}"/>` : ''}<text x="${X + 6}" y="${Y + 22 + RH * j + 18}" font-size="15">${esc(a)}</text><text x="${X + TW - 6}" text-anchor="end" y="${Y + 22 + RH * j + 18}" font-size="15">${esc(b)}</text>`).join('')}</g></g>`;
+      Y += 22 + H + 18;
+    });
+    x0 = Math.min(x0, X - 20); x1 = Math.max(x1, X + TW + 20); y0 = Math.min(y0, Yi - 10); y1 = Math.max(y1, Y);
+  });
+  return { svg, x0, y0, x1, y1 };
+}
+let infT = { k: 0, t: 0 };
+function hojaInfo(t) {
+  const rep = ctxSistema(t).rep, sel = (rep.alt || {}).info || [];
+  hoja(`<h2>Información general del sistema</h2><div class="info">Marca los datos que quieres ver. Al aceptar, aparecen en cuadritos en el diagrama.</div>
+  ${INFO_SIS.map(([g, l]) => `<div class="card"><h3>${esc(g)}</h3>${l.map(([k, n]) => `<label style="display:block;margin:6px 0"><input type="checkbox" data-ik="${k}"${sel.includes(k) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>`).join('')}
+  <div class="fila"><button class="btn" data-d="infotodo" data-o="1">Marcar todo</button><button class="btn" data-d="infotodo" data-o="0">Quitar todo</button></div>
+  <button class="grande" data-d="infook" data-o="${rep.id}">Aceptar</button><button class="btn" data-d="sistfull" data-o="${rep.id}">Ver detalle completo</button><button class="btn" data-d="cerrar">Cancelar</button>`);
+  const h = $('#hoja'); h.oninput = null; h.onchange = null;
+}
 /* un codo soltado entre dos tubos los une: cada tubo se alarga o acorta hasta el vértice donde se cruzan sus ejes.
    Devuelve null (no hay dos tubos cerca), 'ok' o el texto de por qué no se puede */
 function unirCodo(o, p) {
@@ -1238,13 +1299,14 @@ function lienzo() {
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   const altD = dibujaAlturas(); if (altD.svg) { minX = Math.min(minX, altD.x0); maxX = Math.max(maxX, altD.x1); minY = Math.min(minY, altD.y0); maxY = Math.max(maxY, altD.y1); }
+  const infD = dibujaInfoSis(); if (infD.svg) { minX = Math.min(minX, infD.x0); maxX = Math.max(maxX, infD.x1); minY = Math.min(minY, infD.y0); maxY = Math.max(maxY, infD.y1); }
   /* deja sitio a la paleta para que no tape el último efecto */
   if (D.trenes.length && ancho() && !$('#diag').classList.contains('sinpal')) maxX += (maxX - minX) * .2;
   const flecha = (c, col) => `<marker id="p-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
   /* con zoom o desplazamiento manual la vista se conserva; si no, se ajusta al contenido */
   if (vista) $('#lz').setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
   else if (!(arr && arr.movio)) $('#lz').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
-  $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}${flecha('e', '#ff6a00')}</defs>${lineas}${tarjetas}${altD.svg}${puntosTq}`;
+  $('#lz').innerHTML = `<defs>${flecha('m', '#1565c0')}${flecha('n', '#c62828')}${flecha('q', '#a5204a')}${flecha('e', '#ff6a00')}</defs>${lineas}${tarjetas}${altD.svg}${infD.svg}${puntosTq}`;
 }
 const aviso = t => $('#dsub').textContent = t;
 /* Simular: amarillo sin simular, verde solo si la simulación salió bien */
@@ -1648,21 +1710,13 @@ function estado() {
   document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = !ab || !hist.length);
   $('#bsis').textContent = sisAct === 'EN' ? 'Sistema: Inglés (EN)' : 'Sistema: Internacional (SI)';
   $('#bcrear .est').classList.toggle('ok', ab); $('#bcomp .est').classList.toggle('ok', ab && nc); $('#bmod .est').classList.toggle('ok', ab && md);
-  $('#tbtitulo').textContent = D.nombre || 'TermoBalance';
+  $('#tbtitulo').textContent = D.nombre ? (D.hn || D.nombre) : 'TermoBalance';
   hojasBarra(); posBarra(); setTimeout(posBarra, 60);
 }
 /* ---------- archivos y creación de simulaciones ---------- */
-function crearSim() {
-  const hay = D.nombre && (D.comps.length || D.bloques.length);
-  hoja(`<h2>Crear simulación</h2>${hay ? `<div class="warn">Se reemplazará la simulación actual («${esc(D.nombre)}»). Guarda el archivo antes si quieres conservarla.</div>` : ''}
-  <label class="campo" style="flex-direction:column;align-items:stretch">Nombre de la simulación<input id="nomsim" type="text" maxlength="80" placeholder="Ej.: Reacción de combustión de benceno" style="width:100%"></label>
-  <button class="grande" id="crearok" data-d="crearok" disabled>Guardar</button>`);
-  const h = $('#hoja'), ok = () => $('#crearok').disabled = !$('#nomsim').value.trim();
-  h.oninput = ok; h.onkeydown = e => { if (e.key === 'Enter' && !$('#crearok').disabled) $('#crearok').click(); };
-  setTimeout(() => $('#nomsim').focus(), 50);
-}
+function crearSim() { crearOk(); }
 function crearOk() {
-  const n = $('#nomsim').value.trim(); if (!n) return;
+  const f = new Date(), z = k => String(k).padStart(2, '0'), n = `Simulación ${z(f.getDate())}-${z(f.getMonth() + 1)}-${f.getFullYear()} ${z(f.getHours())}.${z(f.getMinutes())}.${z(f.getSeconds())}`;
   D = { unidad: 'g/h', comps: [], id: 1, bloques: [], corr: [], reac: [], ener: [], trenes: [], nombre: n, labv: 2, hn: 'Hoja1' }; LIB.hojas = [D]; LIB.act = 0; ultimo = JSON.stringify(libro());
   manejo = null; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
   $('#hoja').oninput = null; $('#hoja').onkeydown = null; cerrar(); pestana('comp', 'comp');
@@ -1687,17 +1741,7 @@ async function guardarArchivo() {
   a.download = nombre;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   fin();
-  function fin() { try { const m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); m[D.nombre] = libro(); localStorage.setItem('ent_mis', JSON.stringify(m)); } catch (e) {} ultimo = JSON.stringify(libro()); aviso('Guardado'); }
-}
-function misSim() {
-  let m = {}; try { m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); } catch (e) {}
-  const n = Object.keys(m);
-  hoja(`<h2>Mis simulaciones</h2>${n.map(k => `<div class="item"><button class="nombre" data-d="abrirm" data-o="${esc(k)}">${esc(k)}</button><button class="x" data-d="borrarm" data-o="${esc(k)}" title="Borrar">×</button></div>`).join('') || '<small>Aún no guardaste ninguna. Usa Guardar Archivo.</small>'}<button class="grande" data-d="cerrar">Cerrar</button>`);
-}
-function abrirGuardada(k) {
-  let d; try { d = JSON.parse(localStorage.getItem('ent_mis') || '{}')[k]; } catch (e) {} if (!d) return;
-  ponerLibro(d); ultimo = JSON.stringify(libro()); manejo = null; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
-  guardar(); cerrar(); pestana(D.comps.length && D.modelo ? 'sim' : 'menu');
+  function fin() { ultimo = JSON.stringify(libro()); aviso('Guardado'); }
 }
 function abrirArchivo() {
   /* con el selector moderno se conserva el archivo abierto: "Guardar" lo sobrescribe sin preguntar */
@@ -1846,7 +1890,7 @@ $('#pal').addEventListener('click', e => {
 });
 $('#pbus').addEventListener('input', renderPal);
 $('#pal').addEventListener('change', e => { if (e.target.id === 'nefectos') nEf = +e.target.value; });
-document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="mis">Mis simulaciones</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><p id="dsub"></p></aside>`);
+document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const ETQ = { tablas: 'Tablas de vapor', psat: 'Ec. de Antoine', balance: 'Cálculo de Entalpías', fav: 'Favoritos' };
 const navOrig = ['tablas', 'psat', 'balance'].map(v => document.querySelector(`nav button[data-v="${v}"]`)).filter(Boolean);
@@ -2040,17 +2084,17 @@ const clic = e => {
   if (d === 'hocultar') { $('#diag').classList.toggle('sinhojas'); posBarra(); }
   if (d === 'hnueva') nuevaHoja();
   if (d === 'hnuevaok') nuevaHojaOk();
-  if (d === 'sistinfo') { const r = bl(+v); if (r) hojaSistema(r); }
+  if (d === 'sistinfo') { const r = bl(+v); if (r) hojaInfo(r); }
+  if (d === 'sistfull') { const r = bl(+v); if (r) hojaSistema(r); }
+  if (d === 'infotodo') document.querySelectorAll('#hoja input[data-ik]').forEach(i => i.checked = v === '1');
+  if (d === 'infook') { const r = bl(+v); if (r) { const rp = ctxSistema(r).rep; rp.alt = Object.assign({ v: '', u: 'm' }, rp.alt || {}); rp.alt.info = [...document.querySelectorAll('#hoja input[data-ik]:checked')].map(i => i.dataset.ik); if (!R) simular(); guardar(); cerrar(); lienzo(); } }
   if (d === 'sismod') { sisModo = v; const r = bl(sisId); if (r) hojaSistema(r); }
   if (d === 'altura') hojaAltura(+v);
   if (d === 'hnom') renombrarHoja();
   if (d === 'hbor') borrarHoja();
   if (d === 'paleta') { sinPaleta = !sinPaleta; anotar('ent_paleta', sinPaleta ? 'no' : 'si'); aspecto(); }
   if (d === 'extab') { $('#ext').classList.toggle('abierto'); $('#bext').classList.toggle('abierto'); }
-  if (d === 'mis') misSim();
   if (d === 'pant') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
-  if (d === 'abrirm') abrirGuardada(v);
-  if (d === 'borrarm') { try { const m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); delete m[v]; localStorage.setItem('ent_mis', JSON.stringify(m)); } catch (e) {} misSim(); }
   if (d === 'tema') { tema = v === 'noche' ? (tema === 'noche' ? 'mixto' : 'noche') : 'dia'; noche = tema !== 'dia'; anotar('ent_tema', tema); aspecto(); }
   if (d === 'ener') hojaEnergia(D.ener[v]);
   if (d === 'soltarE') { snap(); D.ener[v].b = 0; cambio(); hojaBloque(b); }
@@ -2123,6 +2167,12 @@ $('#lz').addEventListener('click', e => {
   const g = e.target.closest && e.target.closest('[data-alt]'); if (!g || modo) return;
   const k = g.dataset.alt, ahora = Date.now();
   if (altT.k === k && ahora - altT.t < 450) { altT = { k: 0, t: 0 }; hojaAltura(+k); } else altT = { k, t: ahora };
+});
+/* doble clic en un cuadrito de información general: elegir qué datos mostrar */
+$('#lz').addEventListener('click', e => {
+  const g = e.target.closest && e.target.closest('[data-info]'); if (!g || modo) return;
+  const k = g.dataset.info, ahora = Date.now();
+  if (infT.k === k && ahora - infT.t < 450) { infT = { k: 0, t: 0 }; const r = bl(+k); if (r) hojaInfo(r); } else infT = { k, t: ahora };
 });
 /* ---------- zoom y desplazamiento de la pantalla ---------- */
 function visible() {
