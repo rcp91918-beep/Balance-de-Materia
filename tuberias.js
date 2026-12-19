@@ -530,6 +530,7 @@ function reqTramo(c) {
     if (![prm.Q, prm.D, prm.L, prm.eps, prm.K, prm.rho, prm.mu, prm.dz].every(isFinite) || !(prm.D > 0 && prm.rho > 0 && prm.mu > 0 && prm.L >= 0)) { ok = false; notas.push(`Revisa los datos de «${p.n}» (diámetro, longitud, ρ, μ).`); return; }
     const r = Motor.calcular(prm); hL += r.hL; dz += r.dz; V.set(p.id, r.V);
   });
+  if (c.dzSis != null && isFinite(c.dzSis)) dz = c.dzSis;
   if (!ok) return { Qh, rho, Hreq: null, notas };
   const gam = rho * GR;
   let hp = 0;
@@ -628,5 +629,28 @@ function enlazarBomba(root, b, guardar, c) {
     if (t.dataset.bu === 'P') { const u0 = unidadW(bm, c), u1 = t.value; if (lleno(bm.P)) bm.P = String(deW(aW(nv(bm.P), u0, c), u1, c)); bm.uP = u1; guardar(); rehacer(); return redib(); }
   });
 }
-window.Tuberias = { formularioBomba, enlazarBomba, etiquetasBomba, bombaTxt, resultadoBomba, rotulo, nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
+/* información general de un sistema de tuberías: balance de energía real (con pérdidas) o ideal (Bernoulli) */
+function sistema(c) {
+  const o = { ok: true, notas: [], tubos: [], hf: 0, hm: 0, dzT: 0 }; let rho = null; const V = new Map();
+  c.tubos.forEach(({ b, ctx }) => {
+    const d = datosDe(b), D = diamDe(d), rs = resumen(b, ctx, true), Qh = rs && rs.Qh;
+    if (!(Qh > 0)) { o.ok = false; o.notas.push(`Falta el caudal en «${b.n}»: escríbelo en la tubería, o conecta una corriente con flujo y simula.`); return; }
+    const p = { Q: Qh / 3600, D, L: nv(d.L), eps: nv(d.eps), K: accesorios(d, ctx).total, rho: nv(d.rho), mu: nv(d.mu), dz: vacia(d.z) ? 0 : nv(d.z) };
+    if (![p.Q, p.D, p.L, p.eps, p.K, p.rho, p.mu, p.dz].every(isFinite) || !(p.D > 0 && p.rho > 0 && p.mu > 0 && p.L >= 0)) { o.ok = false; o.notas.push(`Revisa los datos de «${b.n}» (diámetro, longitud, ρ, μ).`); return; }
+    const r = Motor.calcular(p); rho = rho || p.rho;
+    o.tubos.push({ id: b.id, n: b.n, Qh, V: r.V, Re: r.Re, f: r.f, hf: r.hf, hm: r.hm, hL: r.hL, dz: r.dz });
+    o.hf += r.hf; o.hm += r.hm; o.dzT += r.dz; V.set(b.id, r.V);
+  });
+  if (!o.ok || !o.tubos.length) { o.ok = false; return o; }
+  const g = GR, gam = rho * g, usa = c.dzSis != null && isFinite(c.dzSis);
+  Object.assign(o, { rho, gam, Qh: o.tubos[0].Qh, hL: o.hf + o.hm, dz: usa ? c.dzSis : o.dzT, dzSis: usa });
+  if (c.pin != null && c.pout != null) o.hp = (c.pout - c.pin) * 101325 / gam; else { o.hp = 0; o.notas.push('Falta la presión de un extremo del sistema: se tomó ΔP/γ = 0 (escríbela en la corriente, o conecta un tanque).'); }
+  const v1 = c.v0in ? 0 : (V.get(c.tuboIn && c.tuboIn.id) || 0), v2 = c.v0out ? 0 : (V.get(c.tuboOut && c.tuboOut.id) || 0);
+  o.v1 = v1; o.v2 = v2; o.hv = (v2 * v2 - v1 * v1) / (2 * g);
+  o.Hideal = o.hp + o.dz + o.hv; o.Hreq = o.Hideal + o.hL;
+  o.dPL = gam * o.hL; o.dPz = gam * o.dz; o.dPtot = gam * (o.hL + o.dz);
+  const Hv = -(o.hp + o.dz); o.vTor = Hv > 0 ? Math.sqrt(2 * g * Hv) : null;
+  return o;
+}
+window.Tuberias = { sistema, formularioBomba, enlazarBomba, etiquetasBomba, bombaTxt, resultadoBomba, rotulo, nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
 })();
