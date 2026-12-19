@@ -1,11 +1,11 @@
 /* ============================================================
-   tuberias.js · Módulo Tuberías para TermoBalance V2
+   tuberias.js · Módulo Tuberías para TermoBalance
    - Autocontenido: datos + motor + UI + hooks.
    - Las tuberías de la paleta se arrastran al área de trabajo como cualquier
      bloque; sus opciones aparecen al abrir el bloque (diagrama.js llama a
      Tuberias.formulario / Tuberias.enlazar). Tuberias.abrir() abre la
      calculadora suelta (botón Tuberías del menú).
-   Uso: <script src="tuberias.js?v=V2"></script>
+   Uso: <script src="tuberias.js?v=1"></script>
    API: Tuberias.abrir()  ·  Tuberias.abrir('Cobre tipo K')
         Tuberias.motor.calcular({...})
    ============================================================ */

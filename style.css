@@ -270,11 +270,11 @@ header{top:20px}
 .teclado button{border:1px solid var(--borde);border-radius:9px;background:var(--boton);color:var(--texto);font:600 16px system-ui,sans-serif;padding:8px 0}
 .teclado button[data-o=C]{grid-column:1/-1;font-size:13px}
 
-/* ---------- v3.1: letras del diagrama más grandes ---------- */
+/* ---------- letras del diagrama más grandes ---------- */
 #lz text{font-size:16px;stroke-width:4px}
 #lz .nom{font-size:17px}
 
-/* ---------- v3.2: diseño azul con barra lateral y barra superior ---------- */
+/* ---------- diseño azul con barra lateral y barra superior ---------- */
 :root{--az:#165f84;--azb:#4a90de;--azbo:#0b3b66;--tb:100px}
 :root[data-tema=noche]{--az:#0d3447;--azb:#2f64a8;--azbo:#081e2c}
 header{background:var(--az)!important;color:#fff}
@@ -315,7 +315,7 @@ body.sinmenu #topbar{padding-left:62px}
 #diag[data-tab=comp][data-sub=modelo] #compv>.card:not(:has(#modelo)){display:none}
 #inicio .ini{font-size:15px}
 
-/* ---------- v3.3: esconder barra superior y botones con efecto 3D ---------- */
+/* ---------- esconder barra superior y botones con efecto 3D ---------- */
 :root{--b1:#8cc0f6;--b2:#4a90de;--b3:#2c70c2;--sombra:#0b3b66}
 :root[data-tema=noche]{--b1:#5b8fd0;--b2:#2f64a8;--b3:#204b82;--sombra:#06151f}
 body.sintop{--tb:0px}
@@ -349,7 +349,7 @@ body.sintop #btop svg{transform:rotate(180deg)}
 .btn:not(:disabled):active,.grande:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px 0 var(--borde),inset 0 2px 3px #0003}
 .grande{background:linear-gradient(180deg,#5b6472,#4b5563 50%,#3b4350)!important}
 
-/* ---------- v3.8: aspecto como el modelo (día blanco, noche negro), sin puntos ---------- */
+/* ---------- aspecto como el modelo (día blanco, noche negro), sin puntos ---------- */
 #lz,#diag{background-image:none!important}
 :root[data-tema=noche] #diag[data-tab=sim],:root[data-tema=noche] #diag{--fondo:#0b111a;--lienzo:#0b111a;--panel:#131b27;--barra:#101823;--boton:#1b2636;--activo:#2b3b52;--borde:#2c3a4f;--texto:#e6edf5;--suave:#9fb0c6;--fuerte:#2c3a4f;--azul:#4aa3f0;--rojo:#f87171;color-scheme:dark}
 :root[data-tema=noche] #side{--barra:#101823;--boton:#1b2636;--activo:#2b3b52;--borde:#2c3a4f;--texto:#e6edf5;--suave:#9fb0c6;background:#101823}
@@ -368,7 +368,7 @@ body.sintop #btop svg{transform:rotate(180deg)}
 #estbar b{padding:2px 10px;border-radius:6px;color:#fff;background:#16a34a}#estbar.mal b{background:#c62828}
 #diag[data-tab=sim] #estbar{display:flex}#diag[data-tab=sim] #lz{padding-bottom:30px}
 
-/* ---------- v3.8b: diseño igual al modelo ---------- */
+/* ---------- diseño igual al modelo ---------- */
 :root{--tb2:#2563eb;--okv:#16a34a}
 :root[data-tema=noche]{--tb2:#1e4f9c}
 #side{background:var(--barra)!important;color:var(--texto);padding:14px 12px;gap:10px;overflow-y:auto}
@@ -434,7 +434,7 @@ body.sintop #btop svg{transform:rotate(180deg)}
 #side{padding-bottom:26px}#pal.lat{margin-bottom:4px!important}
 #msgs{bottom:62px!important}
 
-/* ---------- v3.9 ---------- */
+/* ---------- Ajustes de la barra lateral ---------- */
 /* los tres botones de arriba del menú, alineados con los demás */
 #side .pill:has(.est),#side .pill:has(.est):not(:disabled){padding:6px 10px!important;margin:0!important;text-align:left}
 /* corriente de energía: naranja vivo */
@@ -454,7 +454,7 @@ g[data-e] text.tm,g[data-e] text.tn,#lz .tq{fill:#e8590c!important}
 :root[data-lienzo=blanco][data-tema=noche] #diag[data-tab=sim] #lz{background:#fff}
 #side .pill:has(.est){font-size:13.5px;gap:0}#side #bmod{letter-spacing:-.2px}
 
-/* ---------- v4.0: casillas del menú y hoja de cálculo ---------- */
+/* ---------- casillas del menú y hoja de cálculo ---------- */
 #side .pill .est{width:15px;height:15px;flex:none;border-radius:3px;border:1px solid #9aa7b6;background:#fff!important;margin-left:auto}
 #side .pill .est:not(.ok){visibility:visible}
 #side .pill .est.ok{border-color:#16a34a}
@@ -482,7 +482,7 @@ g[data-e] text.tm,g[data-e] text.tn,#lz .tq{fill:#e8590c!important}
 #xmenu button:hover{background:var(--activo)}
 #side .pill .est{position:static!important;transform:none!important;margin-left:auto;right:auto;top:auto}#side .pill:has(.est){gap:0;padding-right:10px!important}
 
-/* ---------- v4.1: paleta por categorías ---------- */
+/* ---------- paleta por categorías ---------- */
 .pbody{display:flex;gap:12px;align-items:flex-start}
 .pcats{display:flex;flex-direction:column;gap:6px;width:112px;flex:none}
 .pcats button{position:relative;text-align:left;font:600 13px system-ui,sans-serif;padding:9px 10px;border-radius:8px;border:1px solid var(--borde);background:var(--boton);color:var(--texto)}

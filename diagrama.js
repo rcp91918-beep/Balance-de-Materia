@@ -4,7 +4,7 @@ const TIPOS = { bal:['Balance','M-10-10H10V10H-10ZM-4-5V5M-4-5Q6-5-4 0Q7 1-4 5']
 const $ = s => document.querySelector(s), num = v => Number(String(v).replace(',', '.')), vacio = v => v === '' || v == null || v === '?';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
 const icono = t => `<svg viewBox="-16 -16 32 32" width="30" height="30"><path class="ic" d="${TIPOS[t][1]}"/></svg>`;
-/* ---------- Paleta por categorías (v4.1) ---------- */
+/* ---------- Paleta por categorías ---------- */
 const trazo = d => `<path class="ic" d="${d}"/>`;
 const tubo = (txt, n, info) => ({ n, info, code: txt, vb: '-24 -16 48 32', w: 62, h: 38, svg: `<path class="ic" d="M-22-9H22M-22 9H22M-22-9V9M22-9V9"/><text class="ict" y="4" text-anchor="middle">${txt}</text>` });
 const pr = (n, d, info, extra = '') => ({ n, info, svg: trazo(d) + extra });
@@ -2223,8 +2223,8 @@ titular(); addEventListener('load', titular);
 new MutationObserver(titular).observe(document.head, { childList: true, subtree: true, characterData: true });
 const MARCA = `<svg viewBox="0 0 512 512" width="150" height="150"><rect width="512" height="512" rx="110" fill="#1f2937"/><path d="M256 140V400M176 414H336M112 150H400" stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"/><circle cx="256" cy="142" r="34" fill="#fff"/><path d="M112 150L50 278M112 150L174 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M34 278H190A78 70 0 0 1 34 278Z" fill="#1e88e5"/><path d="M400 150L338 278M400 150L462 278" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M322 278H478A78 70 0 0 1 322 278Z" fill="#e5484d"/></svg><h1>Termo<span>Balance</span></h1>`;
 /* pantalla sin contenido: logo y versión */
-$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión V2.1</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
-document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión V2.1</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
+$('#inicio').innerHTML = `${MARCA}<p>Este programa fue elaborado por <b>Willian Rioja Lopez</b></p><p>Versión ${VERSION}</p><p class="ini">Crea una simulación o abre un archivo para comenzar.</p>`;
+document.body.insertAdjacentHTML('beforeend', `<div id="franja"></div><div id="version">TermoBalance · Versión ${VERSION}</div><div id="portada">${MARCA}<p>Balances de materia y energía</p></div>`);
 setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
