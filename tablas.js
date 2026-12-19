@@ -134,14 +134,18 @@ function teclaGrupo(e) {
 }
 function mostrarFav() { $('#tt-title').textContent = 'Favoritos'; $('#tt-main').hidden = true; $('#tt-fav').hidden = false; renderFav(); }
 
-/* ---------- modo día / noche: usa el mismo interruptor de la barra principal del programa ---------- */
-function marcaTema() { if (!root) return; const n = document.documentElement.dataset.tema === 'noche'; root.querySelectorAll('.tema').forEach(b => b.classList.toggle('on', (b.dataset.tt === 'noche') === n)); }
+/* ---------- modo día / noche: usa el mismo interruptor de la barra principal del programa ----------
+   Luna: todo oscuro · segundo clic en la luna: el área de trabajo en blanco y el menú izquierdo oscuro · Sol: modo día */
+function marcaTema() {
+  if (!root) return;
+  const n = document.documentElement.dataset.tema === 'noche', blanco = n && document.documentElement.dataset.lienzo === 'blanco';
+  root.querySelectorAll('.tema').forEach(b => b.classList.toggle('on', (b.dataset.tt === 'noche') === n));
+  const l = root.querySelector('.tema[data-tt=noche]'); if (l) l.title = blanco ? 'Área blanca (toca de nuevo: todo oscuro)' : n ? 'Modo noche (toca de nuevo: área blanca)' : 'Modo noche';
+}
 function tema(v) {
-  const act = document.documentElement.dataset.tema === 'noche' ? 'noche' : 'dia';
-  if (v !== act) {
-    const o = document.querySelector(`[data-d=tema][data-o=${v}]`);
-    if (o) o.click(); else { document.documentElement.dataset.tema = v; try { localStorage.setItem('ent_tema', v); } catch (_) {} }
-  }
+  const o = document.querySelector(`[data-d=tema][data-o=${v}]`);
+  if (o) o.click();
+  else { const d = document.documentElement.dataset; if (v === 'noche' && d.tema === 'noche' && d.lienzo !== 'blanco') d.lienzo = 'blanco'; else { d.tema = v; d.lienzo = ''; } }
   marcaTema();
 }
 
@@ -197,7 +201,7 @@ const CSS = `
 #tt{position:fixed;top:0;right:0;bottom:0;left:0;z-index:5;display:flex;flex-direction:column;overflow:hidden;
  --bg:#E6EBF1;--sf:#FFFFFF;--ink:#142235;--mute:#52647A;--line:#BCC8D6;--ac:#1F5E99;--acs:#E3EBF4;--sel:#C4D4E8;--warms:#E9EEF5;--warmink:#2D4666;--warm:#5C7594;--grn:#2F6B5E;--pur:#4D5F8F;--err:#B3261E;
  background:var(--bg);color:var(--ink);font:400 16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-:root[data-tema=noche] #tt{--bg:#07111F;--sf:#0E1C2E;--ink:#F3F7FB;--mute:#B4C2D3;--line:#3A4D66;--ac:#8FC4F5;--acs:#1A2C43;--sel:#C4D4E8;--warms:#17283D;--warmink:#D3DFEC;--warm:#8DA2BC;--grn:#8FD0BE;--pur:#AAB8E8;--err:#FF9C94}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt{--bg:#07111F;--sf:#0E1C2E;--ink:#F3F7FB;--mute:#B4C2D3;--line:#3A4D66;--ac:#8FC4F5;--acs:#1A2C43;--sel:#C4D4E8;--warms:#17283D;--warmink:#D3DFEC;--warm:#8DA2BC;--grn:#8FD0BE;--pur:#AAB8E8;--err:#FF9C94}
 body.tt-open #side,body.tt-open #burger{z-index:20!important}
 #tt *{box-sizing:border-box}
 #tt [hidden]{display:none!important}
@@ -212,8 +216,8 @@ body.tt-open #side,body.tt-open #burger{z-index:20!important}
 #tt .f>span,#tt .lbl{display:block;font-size:13px;color:var(--mute);margin:0 0 5px}
 #tt input,#tt select{font:inherit;width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background-color:var(--sf);color:var(--ink);font-size:16px}
 #tt select{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' fill='none' stroke='%23566B79' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M1 1l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;text-overflow:ellipsis}
-:root[data-tema=noche] #tt select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' fill='none' stroke='%23F3F7FB' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M1 1l6 6 6-6'/%3E%3C/svg%3E")}
-:root[data-tema=noche] #tt input,:root[data-tema=noche] #tt select{background-color:#0A1626;border-color:#5A6F89}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' fill='none' stroke='%23F3F7FB' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M1 1l6 6 6-6'/%3E%3C/svg%3E")}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt input,:root[data-tema=noche]:not([data-lienzo=blanco]) #tt select{background-color:#0A1626;border-color:#5A6F89}
 #tt input:focus-visible,#tt select:focus-visible,#tt button:focus-visible,#tt tr:focus-visible{outline:3px solid var(--ac);outline-offset:1px}
 #tt small{color:var(--mute);font-size:14px}
 #tt .bar{display:grid;gap:12px;grid-template-columns:1fr;margin:0 0 18px}#tt .bar .f{margin:0}
@@ -259,15 +263,15 @@ body.tt-open #side,body.tt-open #burger{z-index:20!important}
 #tt .hd{flex:none;width:30px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:var(--mute);cursor:grab;touch-action:none;border-radius:6px}#tt .hd:active{cursor:grabbing}#tt .hd svg{width:20px;height:20px;fill:currentColor}
 #tt .cpx{flex:none;border:1.5px solid var(--grn);background:transparent;color:var(--grn);border-radius:8px;padding:5px 10px;font-weight:600;font-size:14px;line-height:1.2;cursor:pointer;min-height:36px;white-space:nowrap}
 #tt .empty{padding:28px 18px;text-align:center;color:var(--mute)}
-#tt .tt-top .tema{padding:0 10px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
-#tt .tt-top .tema svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tt .tt-top .tema,#tt .tt-top .pant{padding:0 10px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+#tt .tt-top .tema svg,#tt .tt-top .pant svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tt .tt-top .tema.on{background:var(--acs);border-color:var(--ac);color:var(--ac)}
 `;
 function crear() {
   if (root) return;
   const st0 = document.createElement('style'); st0.textContent = CSS; document.head.appendChild(st0);
   root = document.createElement('div'); root.id = 'tt'; root.hidden = true;
-  root.innerHTML = `<div class="tt-top"><button type="button" data-tt="menu" aria-label="Abrir el menú">☰ Menú</button><b id="tt-title"></b><button type="button" class="tema" data-tt="dia" title="Modo día" aria-label="Modo día"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button type="button" class="tema" data-tt="noche" title="Modo noche" aria-label="Modo noche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button><button type="button" data-tt="x" aria-label="Cerrar">Cerrar ✕</button></div>
+  root.innerHTML = `<div class="tt-top"><button type="button" data-tt="menu" aria-label="Abrir el menú">☰ Menú</button><b id="tt-title"></b><button type="button" class="pant" data-tt="pant" title="Pantalla completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button type="button" class="tema" data-tt="dia" title="Modo día" aria-label="Modo día"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button type="button" class="tema" data-tt="noche" title="Modo noche" aria-label="Modo noche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button><button type="button" data-tt="x" aria-label="Cerrar">Cerrar ✕</button></div>
   <div class="tt-body"><div id="tt-main"><div class="bar">
    <label class="f"><span>Tabla</span><select id="tt-tabsel"></select></label>
    <label class="f"><span>Elegir fila</span><select id="tt-rowsel"></select></label></div>
@@ -283,7 +287,8 @@ function crear() {
     }
     const cf = e.target.closest('[data-copy],#tt-favall'); if (cf) return void copiarFav(cf);
     const b = e.target.closest('[data-tt]');
-    if (b) { if (b.dataset.tt === 'x') cerrar(); else if (b.dataset.tt === 'dia' || b.dataset.tt === 'noche') tema(b.dataset.tt); else { const z = document.getElementById('burger'); if (z) z.click(); } return; }
+    if (b) { if (b.dataset.tt === 'x') cerrar(); else if (b.dataset.tt === 'pant') { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }
+      else if (b.dataset.tt === 'dia' || b.dataset.tt === 'noche') tema(b.dataset.tt); else { const z = document.getElementById('burger'); if (z) z.click(); } return; }
     if (e.target.closest('#tt-tvis')) {
       const btn = $('#tt-tvis'), h = !$('#tt-tw').hidden; $('#tt-tw').hidden = h;
       btn.textContent = h ? 'Mostrar tabla ▼' : 'Ocultar tabla ▲'; btn.setAttribute('aria-expanded', !h);
