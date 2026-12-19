@@ -731,7 +731,7 @@ function calor(b) {
 const HF = { agua:-285.83, oxigeno:0, hidrogeno:0, nitrogeno:0, cloro:0, carbono:0, 'monoxido de carbono':-110.53, 'dioxido de carbono':-393.81,
   metano:-74.6, etano:-84, propano:-103.8, butano:-125.7, 'n-butano':-125.7, etileno:52.4, eteno:52.4, acetileno:227.4, propileno:20, propeno:20,
   'n-hexano':-198.7, hexano:-198.7, ciclohexano:-156.4, benceno:49.1, tolueno:12.4, metanol:-239.2, etanol:-277.6, glicerol:-669.6, glicerina:-669.6,
-  formaldehido:-108.6, acetaldehido:-192.2, acetona:-248.4, 'acido acetico':-484.3, glucosa:-1273.3, sacarosa:-2226,
+  formaldehido:-108.6, acetaldehido:-192.2, acetona:-248.4, 'acido acetico':-484.4, glucosa:-1273.3, sacarosa:-2226,
   amoniaco:-45.9, 'oxido nitrico':91.3, 'dioxido de nitrogeno':33.2, 'dioxido de azufre':-296.8, 'trioxido de azufre':-395.7,
   'sulfuro de hidrogeno':-20.6, 'cloruro de hidrogeno':-92.3, 'acido sulfurico':-814, 'hidroxido de sodio':-425.8 };
 const hf = c => HF[c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()];
@@ -1481,13 +1481,15 @@ function confirmarCambio(luego) {
 /* ---------- hojas, como en Excel ---------- */
 function hojasBarra() {
   const b = $('#hojasbar'); if (!b) return;
-  b.hidden = !D.nombre; if (!D.nombre) return;
+  b.hidden = !D.nombre; $('#hver').style.visibility = D.nombre ? 'visible' : 'hidden'; if (!D.nombre) return;
   const nombres = LIB.hojas.map((h, i) => i === LIB.act ? D.hn : h.hn), sig = LIB.act + '|' + nombres.join('\u0001');
   if (b.dataset.sig === sig) return; b.dataset.sig = sig;
-  b.innerHTML = `<div class="htabs">${nombres.map((n, i) => `<button class="htab${i === LIB.act ? ' on' : ''}" data-d="hsel" data-o="${i}" title="${i === LIB.act ? 'Toca de nuevo para cambiar el nombre o eliminar' : 'Ir a esta hoja'}">${esc(n)}</button>`).join('')}</div><button class="hadd" data-d="hnueva" title="Agregar hoja">+</button><span class="hder"><u id="zpct">100%</u><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></span>`;
+  b.innerHTML = `<div class="htabs">${nombres.map((n, i) => `<button class="htab${i === LIB.act ? ' on' : ''}" data-d="hsel" data-o="${i}" title="${i === LIB.act ? 'Toca de nuevo para cambiar el nombre o eliminar' : 'Ir a esta hoja'}">${esc(n)}</button>`).join('')}</div><button class="hadd" data-d="hnueva" title="Agregar hoja">+</button><span class="hder"><u id="zpct" class="hsim">100%</u><button data-d="pant" title="Pantalla completa"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button class="hsim" data-d="zfit" title="Ajustar a la pantalla"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button><button class="hsim" data-d="zfit" title="Centrar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button><button data-d="hocultar" title="Ocultar la barra de hojas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6-6"/></svg></button></span>`;
 }
 function posBarra() {
   const b = $('#hojasbar'), s = $('#side'); if (!b || !s) return;
+  const z = $('#lz'), zt = z ? z.getBoundingClientRect().top : 0;
+  if (z && zt > 0 && pest === 'sim') z.style.setProperty('height', Math.max(80, innerHeight - zt - ($('#diag').classList.contains('sinhojas') ? 20 : 56)) + 'px', 'important');
   const r = s.getBoundingClientRect(); b.style.left = (r.width > 0 && r.right > 0 && getComputedStyle(s).display !== 'none' ? r.right : 0) + 'px';
 }
 const nombreLibre = base => { const usados = LIB.hojas.map((h, i) => (i === LIB.act ? D.hn : h.hn).toLowerCase()); let n = base, k = 1; while (usados.includes(n.toLowerCase())) n = `${base} (${++k})`; return n; };
@@ -1539,7 +1541,7 @@ function estado() {
   $('#bsis').textContent = sisAct === 'EN' ? 'Sistema: Inglés (EN)' : 'Sistema: Internacional (SI)';
   $('#bcrear .est').classList.toggle('ok', ab); $('#bcomp .est').classList.toggle('ok', ab && nc); $('#bmod .est').classList.toggle('ok', ab && md);
   $('#tbtitulo').textContent = D.nombre || 'TermoBalance';
-  hojasBarra(); posBarra();
+  hojasBarra(); posBarra(); setTimeout(posBarra, 60);
 }
 /* ---------- archivos y creación de simulaciones ---------- */
 function crearSim() {
@@ -1727,7 +1729,7 @@ function xExportar() {
 }
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><span class="sep"></span><button class="ib" data-d="zmenos" title="Alejar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M16 16l5 5"/></svg></button><button class="ib" data-d="zmas" title="Acercar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M11 8v6M16 16l5 5"/></svg></button><button class="ib req-s" data-d="resolver" title="Simular" disabled><svg viewBox="0 0 24 24"><path d="M7 4l13 8l-13 8z"/></svg></button><button class="ib req-s solo-sim" data-d="unir" title="Conectar" disabled><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 104 0a2 2 0 10-4 0M15 19a2 2 0 104 0a2 2 0 10-4 0M7 9v4a3 3 0 003 3h5"/></svg></button><button class="ib req-s solo-sim" data-d="borrar" title="Borrar objeto" disabled><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><h2 id="tbtitulo"></h2><i id="luz" title="Estado de la simulación"></i><button class="ib" data-d="resolver" title="Simular"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8l4 16l3-8h4"/></svg></button><button class="ib" data-d="tema" data-o="dia" title="Modo día"><svg viewBox="0 0 24 24"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button class="ib" data-d="tema" data-o="noche" title="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Resultados</button><button class="tabb req-ab" data-d="tab" data-o="xl" disabled>Hoja de cálculo</button></div></div>
 <div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><div id="xl"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer id="pal"><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#ff6a00"/></svg><small>Energía</small></button></div><div class="pbody"><div class="pcats" id="pcats"></div><div class="pder"><input type="search" id="pbus" placeholder="Buscar equipo" aria-label="Buscar equipo" autocomplete="off"><div class="paleta" id="pitems"></div></div></div>
-</footer><div id="hojasbar" hidden></div><div id="hoja" hidden></div></section>`);
+</footer><div id="hojasbar" hidden></div><button id="hver" data-d="hocultar" title="Mostrar la barra de hojas" aria-label="Mostrar la barra de hojas">⌃</button><div id="hoja" hidden></div></section>`);
 renderPal();
 $('#pal').addEventListener('click', e => {
   const c = e.target.closest('[data-c]'), q = e.target.closest('[data-q]');
@@ -1927,6 +1929,7 @@ const clic = e => {
   if (d === 'xdel') { const c = XC().cel[xsel]; if (c) { if (v === 'celda') delete XC().cel[xsel]; else { delete c.i; delete c.e; } guardar(); planilla(); } }
   if (d === 'topocultar') document.getElementById('btop').click();
   if (d === 'hsel') { const i = +v; if (i === LIB.act) hojaMenu(); else irHoja(i); }
+  if (d === 'hocultar') { $('#diag').classList.toggle('sinhojas'); posBarra(); }
   if (d === 'hnueva') nuevaHoja();
   if (d === 'hnom') renombrarHoja();
   if (d === 'hbor') borrarHoja();
@@ -2120,8 +2123,11 @@ setInterval(() => { const z = $('#zpct'); if (z && !$('#diag').hidden && pest ==
 #hojasbar .htab.on{background:#fff;color:#107c41;font-weight:700;border-bottom-color:#107c41;box-shadow:0 0 0 1px #d0d0d0}
 #hojasbar .hadd{border:0;background:none;font-size:22px;color:#444;width:36px;cursor:pointer}#hojasbar .hadd:hover{background:#e6e6e6}
 #hojasbar .hder{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px}#hojasbar .hder button{border:0;background:none;font-size:17px;color:#444;cursor:pointer}
-#diag:not([data-tab=sim]) #hojasbar .hder{display:none}
-#diag[data-tab=sim] #lz{height:calc(100% - 58px)!important}
+#diag:not([data-tab=sim]) #hojasbar .hsim{display:none}
+#hojasbar .hder button{display:flex;align-items:center}
+#diag.sinhojas #hojasbar{display:none}
+#hver{display:none;position:fixed;right:10px;bottom:22px;z-index:7;width:36px;height:30px;border:1px solid #c8c8c8;border-radius:8px;background:#f3f3f3;color:#444;font-size:16px;cursor:pointer}
+#diag.sinhojas #hver{display:block}
 #compv,#xl,#inicio{padding-bottom:60px!important;box-sizing:border-box}
 :root[data-tema=noche] #xl,:root[data-tema=noche] #hoja.claro .panel{--fondo:#fff;--lienzo:#fff;--panel:#fff;--barra:#f3f4f6;--boton:#fff;--activo:#e5e7eb;--borde:#cfd8de;--fuerte:#cfd8de;--texto:#16212b;--suave:#6b7a87;--azul:#2563eb;--rojo:#c62828;background:#fff!important;color:#16212b!important;color-scheme:light}
 :root[data-tema=noche] #xl input,:root[data-tema=noche] #hoja.claro .panel input,:root[data-tema=noche] #hoja.claro .panel select{background:#fff;color:#16212b;border-color:#cfd8de}
