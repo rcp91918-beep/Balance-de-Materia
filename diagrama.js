@@ -336,6 +336,8 @@ function ctxBomba(b) {
   c.tuboIn = cIn && tuboB(bl(cIn.a)) ? bl(cIn.a) : host; c.tuboOut = cOut && tuboB(bl(cOut.de)) ? bl(cOut.de) : host;
   return c;
 }
+/* línea "rótulo valor": si el usuario escribió el valor, va en azul; lo calculado queda en negro */
+const txtDato = z => typeof z === 'string' ? esc(z) : esc(z.a) + ' ' + (z.d ? `<tspan class="dato">${esc(z.v)}</tspan>` : esc(z.v));
 const ctxTubo = t => ({
   accs: () => accDe(t), tubos: () => D.bloques.filter(tuboB), bombaTxt: id => { const a = bl(id); return a && window.Tuberias ? Tuberias.bombaTxt(a, ctxBomba(a)) : ''; }, caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
   unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), unidadesP: () => unidades('p'), convP: (v, u, i) => conv(v, 'p', u, i), redibujar: () => lienzo(), infoSistema: () => panelSistema(t), sisCambio: el => sisCambio(t, el)
@@ -391,7 +393,7 @@ function dibujaAlturas() {
     const ln = (a, b, y) => `<path d="M${Math.round(a)} ${Math.round(y)}H${Math.round(b)}" style="fill:none;stroke:#1565c0;stroke-width:1.6;stroke-dasharray:2 5;stroke-linecap:round;pointer-events:none"/>`;
     const fl = dy > 10 ? `<path d="M${xm} ${ya + 1}V${yb - 1}M${xm - 4} ${ya + 8}L${xm} ${ya + 1}L${xm + 4} ${ya + 8}M${xm - 4} ${yb - 8}L${xm} ${yb - 1}L${xm + 4} ${yb - 8}" style="fill:none;stroke:#1565c0;stroke-width:1.8;pointer-events:none"/>` : '';
     const tx = xm + s * 10, ty = dy > 26 ? ym + 5 : ya - 8;
-    svg += `<g data-alt="${tubes[0].id}" style="cursor:pointer"><title>Doble clic para escribir la altura</title>${ln(xA, xm + s * 100, yA)}${ln(xm - s * 30, xB, yB)}${fl}<rect x="${s > 0 ? xm - 14 : xm - w + 14}" y="${Math.min(ya - 22, ym - 14)}" width="${w}" height="${Math.max(dy + 30, 40)}" fill="transparent"/><text x="${tx}" y="${ty}" text-anchor="${s > 0 ? 'start' : 'end'}" style="font-size:15px;pointer-events:none">${esc(txt)}</text></g>`;
+    svg += `<g data-alt="${tubes[0].id}" style="cursor:pointer"><title>Doble clic para escribir la altura</title>${ln(xA, xm + s * 100, yA)}${ln(xm - s * 30, xB, yB)}${fl}<rect x="${s > 0 ? xm - 14 : xm - w + 14}" y="${Math.min(ya - 22, ym - 14)}" width="${w}" height="${Math.max(dy + 30, 40)}" fill="transparent"/><text x="${tx}" y="${ty}" text-anchor="${s > 0 ? 'start' : 'end'}" style="font-size:15px;pointer-events:none">${altM(c.alt) == null ? esc(txt) : `Altura = <tspan class="dato">${esc(c.alt.v + ' ' + (c.alt.u || 'm'))}</tspan>`}</text></g>`;
     x0 = Math.min(x0, xA, xB, xm - w) - 20; x1 = Math.max(x1, xA, xB, xm + w) + 20; y0 = Math.min(y0, ya - 30); y1 = Math.max(y1, yb + 20);
   });
   return { svg, x0, y0, x1, y1 };
@@ -481,14 +483,28 @@ function dibujaInfoSis() {
     const RH = 26; let xl = 1e9, TWmax = 236;
     cajas.forEach(k => { if (k.cab) TWmax = 350; });
     D.bloques.forEach(b => { const bx = P(b.x, b.y)[0]; xl = Math.min(xl, bx - (tanqueB(b) ? tqW(b) + 90 : tuboB(b) ? semi(b)[0] + 40 : 110)); });
-    const X = Math.round(xl - TWmax - 30); let Y = Math.round(Math.min(c.A[1], c.B[1]) - 10); const Yi = Y;
-    cajas.forEach(({ t: titulo, cab, f }) => {
-      const TW = cab ? 350 : 236, C1 = cab ? 130 : 112, rows = cab ? [cab, ...f] : f, n = rows.length, H = RH * n, xe = X + TW - 6;
-      const cols = cab ? [X + C1 + (TW - C1) / 2 - 6, xe] : [xe];
-      svg += `<g data-info="${tubes[0].id}" style="cursor:pointer"><title>Doble clic para cambiar lo que se muestra</title><text class="nom" x="${X}" y="${Y + 14}">${esc(titulo)}</text><g class="tabla"><rect class="tbl" x="${X}" y="${Y + 22}" width="${TW}" height="${H}"/><line class="tbl" x1="${X + C1}" x2="${X + C1}" y1="${Y + 22}" y2="${Y + 22 + H}"/>${cab ? `<line class="tbl" x1="${Math.round(X + C1 + (TW - C1) / 2)}" x2="${Math.round(X + C1 + (TW - C1) / 2)}" y1="${Y + 22}" y2="${Y + 22 + H}"/>` : ''}${rows.map((r, j) => `${j ? `<line class="tbl" x1="${X}" x2="${X + TW}" y1="${Y + 22 + RH * j}" y2="${Y + 22 + RH * j}"/>` : ''}<text x="${X + 6}" y="${Y + 22 + RH * j + 18}" font-size="15"${cab && !j ? ' font-weight="700"' : ''}>${esc(r[0])}</text>${r.slice(1).map((v, q) => `<text x="${cols[q]}" text-anchor="end" y="${Y + 22 + RH * j + 18}" font-size="15"${cab && !j ? ' font-weight="700"' : ''}>${esc(v)}</text>`).join('')}`).join('')}</g></g>`;
-      Y += 22 + H + 18;
+    const X = Math.round(xl - TWmax - 30); let Y = Math.round(Math.min(c.A[1], c.B[1]) - 10);
+    /* estilos en línea para que se vea igual en modo día y noche */
+    const fr = (x, y, w, h, fill, stroke, sw) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${fill};stroke:${stroke || 'none'};stroke-width:${sw || 0}"/>`;
+    const ln = (xa, ya, xb, yb, col) => `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" style="stroke:${col};stroke-width:1;fill:none"/>`;
+    const tx = (x, y, txt, fill, w, anc) => `<text x="${x}" y="${y}"${anc ? ' text-anchor="end"' : ''} style="fill:${fill};stroke:none;font-size:15px;font-weight:${w}">${esc(txt)}</text>`;
+    cajas.forEach(({ t: titulo, cab, f }, idx) => {
+      const [ox, oy] = (alt.ipos || {})[idx] || [0, 0];
+      const TW = cab ? 350 : 236, C1 = cab ? 130 : 112, rows = cab ? [cab, ...f] : f, n = rows.length, H = RH * (n + 1);
+      const xm = Math.round(X + C1 + (TW - C1) / 2), cols = cab ? [xm - 8, X + TW - 8] : [X + TW - 8], GR = '#6f97c9';
+      let g = fr(X, Y, TW, H, '#fff') + fr(X, Y, TW, RH, '#1565c0') + tx(X + 8, Y + 18, titulo, '#fff', 700);
+      rows.forEach((r, j) => { g += fr(X, Y + RH * (j + 1), TW, RH, cab && !j ? '#bcd6f2' : j % 2 ? '#e8f1fb' : '#fff'); });
+      for (let m = 1; m <= n; m++) g += ln(X, Y + RH * m, X + TW, Y + RH * m, GR);
+      g += ln(X + C1, Y + RH, X + C1, Y + H, GR) + (cab ? ln(xm, Y + RH, xm, Y + H, GR) : '');
+      rows.forEach((r, j) => {
+        const yy = Y + RH * (j + 1) + 18, cabRow = cab && !j;
+        g += tx(X + 8, yy, r[0], '#0d1b2a', cabRow ? 700 : 500) + r.slice(1).map((v, q) => tx(cols[q], yy, v, '#0d1b2a', cabRow ? 700 : 600, true)).join('');
+      });
+      g += fr(X, Y, TW, H, 'none', '#1565c0', 2);
+      svg += `<g data-info="${tubes[0].id}" data-k="${idx}" style="cursor:move" transform="translate(${ox} ${oy})"><title>Arrastra para mover · doble clic para cambiar lo que se muestra</title>${g}</g>`;
+      x0 = Math.min(x0, X - 20 + ox); x1 = Math.max(x1, X + TW + 20 + ox); y0 = Math.min(y0, Y - 10 + oy); y1 = Math.max(y1, Y + H + 10 + oy);
+      Y += H + 18;
     });
-    x0 = Math.min(x0, X - 20); x1 = Math.max(x1, X + TWmax + 20); y0 = Math.min(y0, Yi - 10); y1 = Math.max(y1, Y);
   });
   return { svg, x0, y0, x1, y1 };
 }
@@ -1298,8 +1314,8 @@ function lienzo() {
       const rot = b.rot || 0;
       tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${rot})"><g transform="scale(.8)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g><line class="ic" x1="0" y1="-23" x2="0" y2="-31"/><circle class="tasa rot" data-hr="1" cx="0" cy="-36" r="6"/></g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="52">${esc(b.n)}</text>`, -80, 36, 160, 22)}</g>`;
     } else if (b.en) {
-      const t = bl(b.en), ta = t ? (t.ang || 0) : 0, lb = b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.etiquetasBomba(b, ctxBomba(b)) : [];
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${ta}) scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>` + lb.map((z, k) => `<text text-anchor="middle" y="${46 + 19 * (k + 1)}">${esc(z)}</text>`).join(''), -110, 30, 220, 22 + 19 * lb.length)}</g>`;
+      const t = bl(b.en), ta = t ? (t.ang || 0) : 0, lb = b.eq && esBomba(b.eq) && window.Tuberias ? (Tuberias.etiquetasBombaD || Tuberias.etiquetasBomba)(b, ctxBomba(b)) : [];
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><g transform="rotate(${ta}) scale(.72)"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}</g>${etiqueta(b, `<text class="nom" text-anchor="middle" y="46">${esc(b.n)}</text>` + lb.map((z, k) => `<text text-anchor="middle" y="${46 + 19 * (k + 1)}">${txtDato(z)}</text>`).join(''), -110, 30, 220, 22 + 19 * lb.length)}</g>`;
     } else if (tanqueB(b)) {
       const nl = tqLineas(b).length;
       minX = Math.min(minX, x - tqW(b) - 90); maxX = Math.max(maxX, x + tqW(b) + 90); minY = Math.min(minY, y - tqH(b) - 75 - 19 * nl); maxY = Math.max(maxY, y + tqH(b) + 35);
@@ -1307,14 +1323,14 @@ function lienzo() {
     } else if (tuboB(b)) {
       const [hw] = semi(b), r = rad(b), ang = b.ang || 0, tr = ang > 90 && ang <= 270 ? 180 : 0;
       /* datos que el usuario marcó en "Mostrar" (caudal, Reynolds, f), debajo de la tubería */
-      const lt0 = window.Tuberias ? Tuberias.etiquetas(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
+      const lt0 = window.Tuberias ? (Tuberias.etiquetasD || Tuberias.etiquetas)(b, ctxTubo(b)) : [], ext = Math.abs(hw * Math.sin(r)) + Math.abs(16 * Math.cos(r)), yb = ext + 22;
       /* rótulo en dos líneas: "Acero comercial (Tubería 1)" y "Ced-40, NPS 2in, DN50mm" */
       const rot = window.Tuberias ? Tuberias.rotulo(b) : [`${EQ[b.eq].n} (${b.n})`];
       const cab = [rot[0]], resto = [...rot.slice(1), ...lt0], nl = cab.length + resto.length;
       const ex = Math.abs(hw * Math.cos(r)) + 24, ey = Math.abs(hw * Math.sin(r)) + 50;
       minX = Math.min(minX, x - ex); maxX = Math.max(maxX, x + ex); minY = Math.min(minY, y - ey - 19 * nl); maxY = Math.max(maxY, y + ey);
       const ty = -ext - 10 - 19 * (nl - 1);
-      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text class="nom" text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${esc(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
+      tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})">${etiqueta(b, [...cab.map((s, k) => `<text class="nom" text-anchor="middle" y="${ty + 19 * k}">${esc(s)}</text>`), ...resto.map((s, k) => `<text text-anchor="middle" y="${ty + 19 * (cab.length + k)}">${txtDato(s)}</text>`)].join(''), -140, ty - 20, 280, 24 + 19 * (nl - 1))}<g transform="rotate(${ang})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="${-hw}" y="-16" width="${2 * hw}" height="32" rx="5"/><path class="ic" d="M${-hw + 10} -16V16M${hw - 10} -16V16"/><text class="ict" y="4" text-anchor="middle" transform="rotate(${tr})">${esc(EQ[b.eq].code || '')}</text><circle class="tasa" data-hl="l" cx="${-hw}" cy="0" r="7"/><circle class="tasa" data-hl="r" cx="${hw}" cy="0" r="7"/><line class="ic" x1="0" y1="-16" x2="0" y2="-28"/><circle class="tasa rot" data-hr="1" cx="0" cy="-34" r="6"/></g></g>`;
     } else tarjetas += `<g data-b="${b.id}" transform="translate(${x} ${y})"><rect class="blq${origen === b.id ? ' sel' : ''}" x="-28" y="-28" width="56" height="56" rx="12"/>${iconoBloque(b)}${h && b.tren ? juntos : etiqueta(b, `<text class="nom" x="34" y="-22">${esc(b.n)}</text>${h ? '' : datos.map((t, k) => `<text x="34" y="${6 + 19 * k}">${esc(t)}</text>`).join('')}`, 31, -32, 170, h || !datos.length ? 26 : 26 + 19 * datos.length)}${h && !b.tren && datos.length ? etiqueta(b, datos.map((t, k) => `<text text-anchor="middle" x="0" y="${54 + 19 * k}">${esc(t)}</text>`).join(''), -90, 34, 180, 12 + 19 * datos.length) : ''}</g>`;
   });
   const altD = dibujaAlturas(); if (altD.svg) { minX = Math.min(minX, altD.x0); maxX = Math.max(maxX, altD.x1); minY = Math.min(minY, altD.y0); maxY = Math.max(maxY, altD.y1); }
@@ -1956,6 +1972,8 @@ function pdPaleta(e) {
     return;
   }
   if (hr) { e.preventDefault(); arr = { rotar: bl(+hr.closest('[data-b]').dataset.b), x: e.clientX, y: e.clientY }; return; }
+  const inf = e.target.closest('#lz [data-info]');
+  if (inf && !modo) { e.preventDefault(); const r = bl(+inf.dataset.info); if (r) arr = { inf: r, k: inf.dataset.k, x: e.clientX, y: e.clientY, p0: enLienzo(e), pos: ((r.alt || {}).ipos || {})[inf.dataset.k] || [0, 0] }; return; }
   const p = e.target.closest('[data-p]'), g = e.target.closest('#lz [data-b], #lz [data-s], #lz [data-e]');
   if (p) arr = { tipo: p.dataset.p, x: e.clientX, y: e.clientY };
   else if (g) {
@@ -1982,6 +2000,14 @@ addEventListener('pointermove', e => {
     const len = Math.round(Math.max(80, Math.min(700, arr.len0 + sg * d))), real = len - arr.len0;
     o.len = len; [o.x, o.y] = inv(arr.c0[0] + sg * real / 2 * c, arr.c0[1] + sg * real / 2 * sn).map(Math.round);
     D.bloques.forEach(a => { if (a.en === o.id && !a.ext) a.dx = arr.dx0[a.id] - sg * real / 2; });
+    return lienzo();
+  }
+  if (arr && arr.inf) {
+    if (!arr.movio && Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
+    if (!arr.movio) snap();
+    const p = enLienzo(e); arr.movio = true;
+    const al = arr.inf.alt = arr.inf.alt || { v: '', u: 'm' }; al.ipos = al.ipos || {};
+    al.ipos[arr.k] = [Math.round(arr.pos[0] + p.x - arr.p0.x), Math.round(arr.pos[1] + p.y - arr.p0.y)];
     return lienzo();
   }
   if (arr && arr.etq) {
@@ -2023,6 +2049,13 @@ addEventListener('pointermove', e => {
 addEventListener('pointercancel', () => { arr = null; lienzo(); });
 addEventListener('pointerup', e => {
   const a = arr; arr = null; if (!a) return;
+  if (a.inf) {
+    if (a.movio) { guardar(); document.querySelectorAll('[data-d=deshacer]').forEach(b => b.disabled = false); return; }
+    const doble = infT.k === a.inf.id && Date.now() - infT.t < 450;
+    infT = doble ? { k: 0, t: 0 } : { k: a.inf.id, t: Date.now() };
+    if (doble) setTimeout(() => hojaBloque(a.inf));
+    return;
+  }
   if (a.tipo) {
     const r = $('#lz').getBoundingClientRect(), movio = Math.hypot(e.clientX - a.x, e.clientY - a.y) > 10;
     const dentro = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
@@ -2184,12 +2217,6 @@ $('#lz').addEventListener('click', e => {
   const k = g.dataset.alt, ahora = Date.now();
   if (altT.k === k && ahora - altT.t < 450) { altT = { k: 0, t: 0 }; hojaAltura(+k); } else altT = { k, t: ahora };
 });
-/* doble clic en un cuadrito de información general: elegir qué datos mostrar */
-$('#lz').addEventListener('click', e => {
-  const g = e.target.closest && e.target.closest('[data-info]'); if (!g || modo) return;
-  const k = g.dataset.info, ahora = Date.now();
-  if (infT.k === k && ahora - infT.t < 450) { infT = { k: 0, t: 0 }; const r = bl(+k); if (r) hojaBloque(r); } else infT = { k, t: ahora };
-});
 /* ---------- zoom y desplazamiento de la pantalla ---------- */
 function visible() {
   const sv = $('#lz'), m = sv.getScreenCTM().inverse(), r = sv.getBoundingClientRect();
@@ -2235,6 +2262,8 @@ const sueltaToque = e => { toques.delete(e.pointerId); if (toques.size < 2) pinc
 addEventListener('pointerup', sueltaToque); addEventListener('pointercancel', sueltaToque);
 /* la hoja (corriente, bloque, resultados) se mueve con clic sostenido desde su barra superior */
 $('#hoja').addEventListener('pointerdown', e => {
+  /* la hoja de una tubería o bomba se cierra al tocar fuera del cuadro */
+  if (e.target === $('#hoja') && $('#hoja').classList.contains('claro')) { cerrar(); return; }
   const g = e.target.closest('.agarre'); if (!g) return;
   e.preventDefault(); const p = g.parentElement, r = p.getBoundingClientRect();
   posHoja = { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', margin: '0', borderRadius: '14px' };
@@ -2315,6 +2344,9 @@ setInterval(() => { const z = $('#zpct'); if (z && !$('#diag').hidden && pest ==
 #compv,#xl,#inicio{padding-bottom:60px!important;box-sizing:border-box}
 :root[data-tema=noche] #xl,:root[data-tema=noche] #hoja.claro .panel{--fondo:#fff;--lienzo:#fff;--panel:#fff;--barra:#f3f4f6;--boton:#fff;--activo:#e5e7eb;--borde:#cfd8de;--fuerte:#cfd8de;--texto:#16212b;--suave:#6b7a87;--azul:#2563eb;--rojo:#c62828;background:#fff!important;color:#16212b!important;color-scheme:light}
 :root[data-tema=noche] #xl input,:root[data-tema=noche] #hoja.claro .panel input,:root[data-tema=noche] #hoja.claro .panel select{background:#fff;color:#16212b;border-color:#cfd8de}
+:root[data-tema=noche] #hoja.claro .panel{--dato:#0a6cff}
+:root[data-tema=noche] #hoja.claro .panel input:not([type=checkbox]),:root[data-tema=noche] #hoja.claro .panel select{color:var(--dato)}
+#lz tspan.dato{fill:var(--dato);font-weight:700}
 `;
   document.head.appendChild(st);
   addEventListener('resize', posBarra);

@@ -408,16 +408,18 @@ function caidaP(b, ctx) {
   if (![p.Q, p.D, p.L, p.eps, p.K, p.rho, p.mu, p.dz].every(isFinite) || !(p.Q > 0 && p.D > 0 && p.rho > 0 && p.mu > 0 && p.L >= 0)) return null;
   return Motor.calcular(p).dP;
 }
-function etiquetas(b, ctx) {
+/* líneas de datos bajo la tubería: { a: rótulo, v: valor, d: true si lo escribió el usuario (va en azul) } */
+function etiquetasD(b, ctx) {
   const d = b.tub, v = d && d.ver; if (!v || !(v.Q || v.Re || v.f || v.L || v.dP)) return [];
   const r = resumen(b, ctx, true) || {}, l = [];
-  if (v.Q) { const u = unidadQ(d, ctx); l.push(`Caudal ${r.Qh == null ? '?' : ctx && ctx.conv ? +(+ctx.conv(r.Qh, u, 1)).toPrecision(5) : +r.Qh.toPrecision(5)} ${u}`); }
-  if (v.Re) l.push(`Re ${r.Re == null ? '?' : Math.round(r.Re)}`);
-  if (v.f) l.push(`f ${r.f == null ? '?' : +r.f.toFixed(4)}`);
-  if (v.L) l.push(`Longitud ${isFinite(nv(d.L)) && !vacia(d.L) ? +nv(d.L).toPrecision(6) : '?'} m`);
-  if (v.dP) { const u = unidadP(d, ctx), dp = caidaP(b, ctx); l.push(`ΔP ${dp == null ? '?' : +dpEn(dp, u, ctx).toPrecision(5)} ${u}`); }
+  if (v.Q) { const u = unidadQ(d, ctx); l.push({ a: 'Caudal', v: `${r.Qh == null ? '?' : ctx && ctx.conv ? +(+ctx.conv(r.Qh, u, 1)).toPrecision(5) : +r.Qh.toPrecision(5)} ${u}`, d: !vacia(d.Q) }); }
+  if (v.Re) l.push({ a: 'Re', v: `${r.Re == null ? '?' : Math.round(r.Re)}` });
+  if (v.f) l.push({ a: 'f', v: `${r.f == null ? '?' : +r.f.toFixed(4)}` });
+  if (v.L) { const ok = isFinite(nv(d.L)) && !vacia(d.L); l.push({ a: 'Longitud', v: `${ok ? +nv(d.L).toPrecision(6) : '?'} m`, d: ok }); }
+  if (v.dP) { const u = unidadP(d, ctx), dp = caidaP(b, ctx); l.push({ a: 'ΔP', v: `${dp == null ? '?' : +dpEn(dp, u, ctx).toPrecision(5)} ${u}` }); }
   return l;
 }
+const etiquetas = (b, ctx) => etiquetasD(b, ctx).map(x => `${x.a} ${x.v}`);
 function formulario(b, ctx) {
   const d = b.tub = datosDe(b); d.ver = Object.assign({ Q: false, Re: false, f: false, L: false, dP: false }, d.ver);
   if (!T[d.tabla]) d.tabla = tablaDe(b.eq);
@@ -563,15 +565,17 @@ function resultadoBomba(b, c) {
   return { ...r, rq };
 }
 const kJhDe = W => W * 3.6;
-function etiquetasBomba(b, c) {
+/* líneas de datos de la bomba: d = true cuando el valor lo escribió el usuario (va en azul) */
+function etiquetasBombaD(b, c) {
   const bm = bombaDe(b), v = bm.ver; if (!(v.hA || v.Pf || v.Pe || v.eta)) return [];
   const r = resultadoBomba(b, c), ag = r.s > 0, uW = unidadW(bm, c), l = [];
-  if (v.hA) l.push(`${ag ? 'hA' : 'hR'} ${r.mag == null ? '?' : f5(aUH(r.mag, bm.uH))} ${bm.uH}`);
-  if (v.Pf) l.push(`${ag ? 'Potencia al fluido' : 'Potencia retirada'} ${r.Pf == null ? '?' : f5(aW(kJhDe(r.Pf), uW, c))} ${uW}`);
-  if (v.Pe) l.push(`${ag ? 'Potencia de entrada' : 'Potencia en el eje'} ${r.Pe == null ? '?' : f5(aW(kJhDe(r.Pe), uW, c))} ${uW}`);
-  if (v.eta) l.push(`η ${f5(r.eta * 100)} %`);
+  if (v.hA) l.push({ a: ag ? 'hA' : 'hR', v: `${r.mag == null ? '?' : f5(aUH(r.mag, bm.uH))} ${bm.uH}`, d: r.src === 'dato' });
+  if (v.Pf) l.push({ a: ag ? 'Potencia al fluido' : 'Potencia retirada', v: `${r.Pf == null ? '?' : f5(aW(kJhDe(r.Pf), uW, c))} ${uW}` });
+  if (v.Pe) l.push({ a: ag ? 'Potencia de entrada' : 'Potencia en el eje', v: `${r.Pe == null ? '?' : f5(aW(kJhDe(r.Pe), uW, c))} ${uW}`, d: r.src === 'potencia' });
+  if (v.eta) l.push({ a: 'η', v: `${f5(r.eta * 100)} %`, d: lleno(bm.eta) });
   return l;
 }
+const etiquetasBomba = (b, c) => etiquetasBombaD(b, c).map(x => `${x.a} ${x.v}`);
 /* texto corto para la lista de accesorios de la tubería */
 function bombaTxt(b, c) { const r = resultadoBomba(b, c), bm = bombaDe(b); return r.mag == null ? 'bomba · sin hA todavía' : `bomba · ${r.s > 0 ? 'hA' : 'hR'} = ${f5(aUH(r.mag, bm.uH))} ${bm.uH}`; }
 function htmlResBomba(b, c) {
@@ -653,5 +657,5 @@ function sistema(c) {
   const Hv = -(o.hp + o.dz); o.vTor = Hv > 0 ? Math.sqrt(2 * g * Hv) : null;
   return o;
 }
-window.Tuberias = { sistema, formularioBomba, enlazarBomba, etiquetasBomba, bombaTxt, resultadoBomba, rotulo, nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
+window.Tuberias = { sistema, formularioBomba, enlazarBomba, etiquetasBomba, etiquetasBombaD, etiquetasD, bombaTxt, resultadoBomba, rotulo, nominal, abrir: abrirModal, motor: Motor, datos: T, formulario, enlazar, kAcc, etiquetas, resumen, diametro };
 })();
