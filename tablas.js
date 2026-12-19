@@ -274,6 +274,25 @@ body.tt-open #side,body.tt-open #burger{z-index:20!important}
 #tt .zbar u{padding:0 8px;cursor:pointer;font-weight:600;font-size:15px;min-width:54px;text-align:center;color:var(--ink)}
 #tt .zbar svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tt .zbar.min{padding:2px}#tt .zbar.min>*:not([data-zb=ocultar]){display:none}#tt .zbar.min [data-zb=ocultar] svg{transform:rotate(180deg)}
+/* ===== aspecto igual al programa Tuberías, en claro y en oscuro ===== */
+#tt{--ac:#0052F5;--sel:#C9D8EA;--onac:#fff;font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt{--bg:#17191D;--sf:#24272D;--ink:#F3F7FB;--mute:#BAC1CC;--line:#5A606B;--ac:#4FD1FF;--acs:#31363F;--sel:#31363F;--warms:#2C3037;--warmink:#E9EDF2;--warm:#7A828F;--grn:#8FD0BE;--pur:#AAB8E8;--err:#FF9C94;--onac:#111418}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt input,:root[data-tema=noche]:not([data-lienzo=blanco]) #tt select{background-color:#1B1E23;border-color:#5A606B}
+/* colores explícitos: así ningún estilo general del programa deja los números invisibles */
+#tt,#tt h2,#tt h3,#tt td,#tt th,#tt dd,#tt b,#tt .mid,#tt .fr b,#tt label,#tt p{color:var(--ink)}
+#tt .f>span,#tt .lbl,#tt small,#tt .kv dt,#tt .kv dd i{color:var(--mute)}
+#tt .err{color:var(--err)}
+#tt .panel{box-shadow:0 4px 18px rgba(0,0,0,.18)}
+#tt .panel h2{color:var(--ink)}
+#tt th{background:var(--acs);color:var(--ink)}
+#tt .mid{font:700 38px/1.1 "Barlow Semi Condensed","IBM Plex Sans",sans-serif}
+#tt .cp,#tt .cpx{background:transparent;border-color:var(--warm);color:var(--ink)}
+#tt .hsel select{color:var(--ac)}
+#tt tbody tr.sel td,#tt tbody tr.sel:hover td{background:#C4D4E8!important;color:#07111F!important;font-weight:600}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt tbody tr.sel td,:root[data-tema=noche]:not([data-lienzo=blanco]) #tt tbody tr.sel:hover td{background:#4FD1FF!important;color:#111418!important}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt .kv dt{color:#D6E3EC;font-weight:600}
+:root[data-tema=noche]:not([data-lienzo=blanco]) #tt .kv>div{border-left-width:5px}
+#tt ::placeholder{color:var(--mute);opacity:1}
 #tt .kv dt{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
 #tt .chk{flex:none;width:22px!important;height:22px!important;min-height:0!important;padding:0!important;border:2px solid var(--mute)!important;border-radius:50%!important;background:var(--sf)!important;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;vertical-align:middle}
 #tt .chk svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round;opacity:0}
@@ -296,6 +315,8 @@ body.tt-open #side,body.tt-open #burger{z-index:20!important}
 function crear() {
   if (root) return;
   const st0 = document.createElement('style'); st0.textContent = CSS; document.head.appendChild(st0);
+  /* mismas letras que el programa Tuberías (si no hay internet se usa la letra del sistema) */
+  if (!document.querySelector('link[data-tt-fonts]')) { const lk = document.createElement('link'); lk.rel = 'stylesheet'; lk.dataset.ttFonts = '1'; lk.href = 'https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap'; document.head.appendChild(lk); }
   root = document.createElement('div'); root.id = 'tt'; root.hidden = true;
   root.innerHTML = `<div class="tt-top"><b id="tt-title"></b><button type="button" class="tema" data-tt="dia" title="Modo día" aria-label="Modo día"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button type="button" class="tema" data-tt="noche" title="Modo noche" aria-label="Modo noche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button><button type="button" data-tt="x" aria-label="Cerrar">Cerrar ✕</button></div>
   <div class="tt-body"><div id="tt-main"><div class="bar">
