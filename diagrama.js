@@ -424,6 +424,13 @@ const red = v => String(+(+v).toPrecision(6));
 const dec4 = v => vacio(v) || !isFinite(num(v)) ? v : String(+num(v).toFixed(4));
 /* si las fracciones escritas ya suman 1, las vacías valen 0 */
 const comp = s => { const x = D.comps.map((c, j) => s.x[j]), t = x.reduce((a, v) => a + (Number(String(v ?? '').replace(',', '.')) || 0), 0); return Math.abs(t - 1) <= 1e-3 ? x.map(v => v === '' || v == null ? '0' : v) : x; };
+const LIB = { hojas: [], act: 0 };
+const libro = () => { LIB.hojas[LIB.act] = D; return { nombre: D.nombre, act: LIB.act, hojas: LIB.hojas }; };
+function ponerLibro(raw) {
+  const hs = Array.isArray(raw.hojas) ? raw.hojas : [raw], nom = raw.nombre || hs[0].nombre;
+  hs.forEach((x, i) => { x.reac = x.reac || []; x.ener = x.ener || []; x.trenes = (x.trenes || []).filter(t => t.sol); migraLab(x); x.nombre = nom; x.hn = x.hn || 'Hoja' + (i + 1); });
+  LIB.hojas = hs; LIB.act = Math.min(Math.max(raw.act | 0, 0), hs.length - 1); D = hs[LIB.act];
+}
 const guardar = () => { try { localStorage.setItem('ent_diag', JSON.stringify(D)); } catch (e) {} estado(); };
 let modo = '', origen = 0, R = null, arr = null, toque = { k: null, t: 0 }, pest = 'comp', fam = 'Todas', busca = '', ventana = null;
 let vista = null, hist = [], bor = {}, pan = null, pinch = null;
@@ -1154,7 +1161,6 @@ const invalido = () => R.some(r => r.F < -1e-6 || r.x.some(x => x < -1e-6 || x >
 function semaforo() {
   const listo = !!R && R.length > 0 && !invalido();
   const l = $('#luz'); if (l) l.className = listo ? 'ok' : 'mal';
-  const eb = $('#estbar'); if (eb) { eb.className = listo ? 'ok' : 'mal'; eb.innerHTML = `<b>${listo ? '✓ Resuelto' : '● Sin resolver'}</b><span>${listo ? 'Simulación resuelta exitosamente: balance de materia y energía completo' : 'Faltan datos o falta simular'}</span><span class="der"><u id="zpct">100%</u><button data-d="pant" title="Pantalla completa">⛶</button><button data-d="zfit" title="Ajustar">⤢</button><button data-d="zfit" title="Centrar">✥</button><button data-d="estoc" title="Ocultar barra">⌄</button></span>`; }
   document.querySelectorAll('[data-d=resolver]:not(.ib)').forEach(b => { b.classList.toggle('listo', listo); b.textContent = listo ? '✓ Simulado' : '▶ Simular'; });
 }
 function pintar() {
@@ -1185,7 +1191,7 @@ function mensajes() {
 function cambio() { R = null; guardar(); pintar(); }
 /* ---------- hojas ---------- */
 let posHoja = null, mueve = null;
-const hoja = h => { $('#hoja').innerHTML = `<div class="panel"><div class="agarre">⠿ Mantén pulsado para mover</div><button class="x cerrar" data-d="cerrar">×</button>${h}</div>`; $('#hoja').hidden = false; if (posHoja) Object.assign($('#hoja .panel').style, posHoja); };
+const hoja = h => { $('#hoja').classList.remove('claro'); $('#hoja').innerHTML = `<div class="panel"><div class="agarre">⠿ Mantén pulsado para mover</div><button class="x cerrar" data-d="cerrar">×</button>${h}</div>`; $('#hoja').hidden = false; if (posHoja) Object.assign($('#hoja .panel').style, posHoja); };
 /* consultar una hoja NO invalida la simulación: cada edición que cambia datos ya hace R = null */
 const cerrar = () => { $('#hoja').hidden = true; posHoja = null; guardar(); if (pest === 'sim') pintar(); };
 const campo = (t, k, v, ph = '') => `<label class="campo">${t}<input data-f="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
@@ -1292,6 +1298,7 @@ function hojaBloque(b, nota = '', bien = false) {
   };
   $('#hoja').dataset.b = b.id;
   if (b.eq && esTubo(b.eq) && window.Tuberias) Tuberias.enlazar($('#hoja'), b, guardar, ctxTubo(b));
+  if (b.eq && (esTubo(b.eq) || esBomba(b.eq))) $('#hoja').classList.add('claro');
   if (b.eq && esBomba(b.eq) && window.Tuberias) Tuberias.enlazarBomba($('#hoja'), b, guardar, ctxBomba(b));
   if (b.eq && esTanque(b.eq)) enlazaTanque(b);
 }
@@ -1464,12 +1471,52 @@ function reacAccion(d, v) {
 }
 const permitido = p => p === 'menu' || (!!D.nombre && (p === 'xl' || p === 'comp' || (D.comps.length > 0 && (p === 'reac' || (p === 'sim' && !!D.modelo)))));
 let subv = 'comp', ultimo = '', pend = null;
-const sucio = () => !!D.nombre && JSON.stringify(D) !== ultimo;
+const sucio = () => !!D.nombre && JSON.stringify(libro()) !== ultimo;
 addEventListener('beforeunload', e => { if (sucio()) { e.preventDefault(); e.returnValue = ''; } });
 function confirmarCambio(luego) {
   if (!sucio()) return luego();
   pend = luego;
   hoja(`<h2>¿Guardar los cambios?</h2><p style="margin-bottom:10px">«${esc(D.nombre)}» tiene cambios que no guardaste en un archivo.</p><button class="grande" data-d="pgsi">Guardar archivo</button><button class="btn" data-d="pgno">No guardar</button> <button class="btn" data-d="cerrar">Cancelar</button>`);
+}
+/* ---------- hojas, como en Excel ---------- */
+function hojasBarra() {
+  const b = $('#hojasbar'); if (!b) return;
+  b.hidden = !D.nombre; if (!D.nombre) return;
+  const nombres = LIB.hojas.map((h, i) => i === LIB.act ? D.hn : h.hn), sig = LIB.act + '|' + nombres.join('\u0001');
+  if (b.dataset.sig === sig) return; b.dataset.sig = sig;
+  b.innerHTML = `<div class="htabs">${nombres.map((n, i) => `<button class="htab${i === LIB.act ? ' on' : ''}" data-d="hsel" data-o="${i}" title="${i === LIB.act ? 'Toca de nuevo para cambiar el nombre o eliminar' : 'Ir a esta hoja'}">${esc(n)}</button>`).join('')}</div><button class="hadd" data-d="hnueva" title="Agregar hoja">+</button><span class="hder"><u id="zpct">100%</u><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></span>`;
+}
+function posBarra() {
+  const b = $('#hojasbar'), s = $('#side'); if (!b || !s) return;
+  const r = s.getBoundingClientRect(); b.style.left = (r.width > 0 && r.right > 0 && getComputedStyle(s).display !== 'none' ? r.right : 0) + 'px';
+}
+const nombreLibre = base => { const usados = LIB.hojas.map((h, i) => (i === LIB.act ? D.hn : h.hn).toLowerCase()); let n = base, k = 1; while (usados.includes(n.toLowerCase())) n = `${base} (${++k})`; return n; };
+function irHoja(i) {
+  LIB.hojas[LIB.act] = D; LIB.act = i; D = LIB.hojas[i];
+  hist = []; R = null; bor = {}; vista = null; modo = ''; origen = 0; guardar(); pestana(pest);
+}
+function nuevaHoja() {
+  const n = JSON.parse(JSON.stringify(D));
+  n.bloques = []; n.corr = []; n.reac = []; n.ener = []; n.trenes = []; n.id = 1; delete n.xl;
+  let k = LIB.hojas.length + 1, nom = 'Hoja' + k; while (LIB.hojas.some((h, i) => (i === LIB.act ? D.hn : h.hn) === nom)) nom = 'Hoja' + (++k);
+  n.hn = nom; LIB.hojas[LIB.act] = D; LIB.hojas.push(n); LIB.act = LIB.hojas.length - 1; D = n;
+  hist = []; R = null; bor = {}; vista = null; modo = ''; origen = 0; guardar(); pestana(pest === 'menu' || pest === 'xl' ? 'sim' : pest);
+}
+function hojaMenu() {
+  hoja(`<h2>Hoja</h2><label class="campo" style="flex-direction:column;align-items:stretch">Nombre de la hoja<input id="hnomi" type="text" maxlength="31" value="${esc(D.hn)}" style="width:100%"></label>
+  <button class="grande" data-d="hnom">Guardar nombre</button><button class="btn" data-d="hbor"${LIB.hojas.length < 2 ? ' disabled' : ''}>Eliminar hoja</button> <button class="btn" data-d="cerrar">Cerrar</button>`);
+  const h = $('#hoja'); h.onkeydown = e => { if (e.key === 'Enter') renombrarHoja(); };
+  setTimeout(() => { const i = $('#hnomi'); if (i) { i.focus(); i.select(); } }, 50);
+}
+function renombrarHoja() {
+  const t = ($('#hnomi') ? $('#hnomi').value : '').trim().slice(0, 31);
+  if (t && t !== D.hn) { const ant = D.hn; D.hn = ''; D.hn = nombreLibre(t); if (!D.hn) D.hn = ant; }
+  $('#hoja').onkeydown = null; cerrar(); hojasBarra();
+}
+function borrarHoja() {
+  if (LIB.hojas.length < 2 || !confirm(`¿Eliminar la hoja «${D.hn}»? No se puede deshacer.`)) return;
+  LIB.hojas.splice(LIB.act, 1); LIB.act = Math.min(LIB.act, LIB.hojas.length - 1); D = LIB.hojas[LIB.act];
+  $('#hoja').onkeydown = null; $('#hoja').hidden = true; hist = []; R = null; bor = {}; vista = null; modo = ''; origen = 0; guardar(); pestana(pest);
 }
 function pestana(p, sub) {
   if (!permitido(p)) p = 'menu';
@@ -1492,6 +1539,7 @@ function estado() {
   $('#bsis').textContent = sisAct === 'EN' ? 'Sistema: Inglés (EN)' : 'Sistema: Internacional (SI)';
   $('#bcrear .est').classList.toggle('ok', ab); $('#bcomp .est').classList.toggle('ok', ab && nc); $('#bmod .est').classList.toggle('ok', ab && md);
   $('#tbtitulo').textContent = D.nombre || 'TermoBalance';
+  hojasBarra(); posBarra();
 }
 /* ---------- archivos y creación de simulaciones ---------- */
 function crearSim() {
@@ -1505,7 +1553,7 @@ function crearSim() {
 }
 function crearOk() {
   const n = $('#nomsim').value.trim(); if (!n) return;
-  D = { unidad: 'g/h', comps: [], id: 1, bloques: [], corr: [], reac: [], ener: [], trenes: [], nombre: n, labv: 2 }; ultimo = JSON.stringify(D);
+  D = { unidad: 'g/h', comps: [], id: 1, bloques: [], corr: [], reac: [], ener: [], trenes: [], nombre: n, labv: 2, hn: 'Hoja1' }; LIB.hojas = [D]; LIB.act = 0; ultimo = JSON.stringify(libro());
   manejo = null; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
   $('#hoja').oninput = null; $('#hoja').onkeydown = null; cerrar(); pestana('comp', 'comp');
 }
@@ -1518,7 +1566,7 @@ const permiso = async h => { try { const o = { mode: 'readwrite' }; return (awai
 /* primera vez: se elige dónde guardar; después se escribe en ese mismo archivo (como Word o Excel), sin preguntar */
 async function guardarArchivo() {
   if (!D.nombre) return;
-  const texto = JSON.stringify({ app: 'TermoBalance', version: 1, datos: D }), nombre = (D.nombre.replace(/[\\\/:*?"<>|]+/g, '').trim() || 'simulacion') + '.termo.json';
+  const texto = JSON.stringify({ app: 'TermoBalance', version: 1, datos: libro() }), nombre = (D.nombre.replace(/[\\\/:*?"<>|]+/g, '').trim() || 'simulacion') + '.termo.json';
   for (let intento = 0; intento < 2; intento++) try {
     if (!manejo && window.showSaveFilePicker) { const h = await idbGet(D.nombre); if (h && await permiso(h)) manejo = h; }
     if (!manejo && window.showSaveFilePicker) { manejo = await showSaveFilePicker({ suggestedName: nombre, types: [{ description: 'Simulación TermoBalance', accept: { 'application/json': ['.json'] } }] }); idbSet(D.nombre, manejo); }
@@ -1529,7 +1577,7 @@ async function guardarArchivo() {
   a.download = nombre;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   fin();
-  function fin() { try { const m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); m[D.nombre] = D; localStorage.setItem('ent_mis', JSON.stringify(m)); } catch (e) {} ultimo = JSON.stringify(D); aviso('Guardado'); }
+  function fin() { try { const m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); m[D.nombre] = libro(); localStorage.setItem('ent_mis', JSON.stringify(m)); } catch (e) {} ultimo = JSON.stringify(libro()); aviso('Guardado'); }
 }
 function misSim() {
   let m = {}; try { m = JSON.parse(localStorage.getItem('ent_mis') || '{}'); } catch (e) {}
@@ -1538,8 +1586,7 @@ function misSim() {
 }
 function abrirGuardada(k) {
   let d; try { d = JSON.parse(localStorage.getItem('ent_mis') || '{}')[k]; } catch (e) {} if (!d) return;
-  d.reac = d.reac || []; d.ener = d.ener || []; d.trenes = (d.trenes || []).filter(t => t.sol); migraLab(d);
-  D = d; ultimo = JSON.stringify(D); manejo = null; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
+  ponerLibro(d); ultimo = JSON.stringify(libro()); manejo = null; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
   guardar(); cerrar(); pestana(d.comps.length && d.modelo ? 'sim' : 'menu');
 }
 function abrirArchivo() {
@@ -1547,13 +1594,13 @@ function abrirArchivo() {
   const leer = async (f, h) => {
     try {
       const j = JSON.parse(await f.text()), d = j && j.datos ? j.datos : j;
-      if (!d || !Array.isArray(d.comps) || !Array.isArray(d.bloques) || !Array.isArray(d.corr)) throw new Error('formato');
-      d.reac = d.reac || []; d.ener = d.ener || []; d.trenes = (d.trenes || []).filter(t => t.sol); d.id = d.id || 1; d.unidad = d.unidad || 'g/h';
-      if (d.unidad === 'kg/h') { d.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); d.unidad = 'g/h'; }
-      d.nombre = (d.nombre || f.name.replace(/\.(termo\.)?json$|\.termo$/i, '')).trim() || 'Simulación sin título';
-      if (!d.modelo && d.bloques.length) d.modelo = 'ideal';
-      migraLab(d);
-      D = d; ultimo = JSON.stringify(D); manejo = h || null; if (h) idbSet(D.nombre, h); hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
+      const hs = d && Array.isArray(d.hojas) ? d.hojas : [d];
+      if (!hs.length || hs.some(x => !x || !Array.isArray(x.comps) || !Array.isArray(x.bloques) || !Array.isArray(x.corr))) throw new Error('formato');
+      hs.forEach(x => { x.id = x.id || 1; x.unidad = x.unidad || 'g/h';
+        if (x.unidad === 'kg/h') { x.corr.forEach(c => { if (c.F !== '' && c.F != null) c.F = String(+String(c.F).replace(',', '.') * 1000); }); x.unidad = 'g/h'; }
+        if (!x.modelo && x.bloques.length) x.modelo = 'ideal'; });
+      d.nombre = (d.nombre || hs[0].nombre || f.name.replace(/\.(termo\.)?json$|\.termo$/i, '')).trim() || 'Simulación sin título';
+      ponerLibro(d); ultimo = JSON.stringify(libro()); manejo = h || null; if (h) idbSet(D.nombre, h); hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
       guardar(); pestana(d.comps.length && d.modelo ? 'sim' : 'menu');
     } catch (e) { hoja('<h2>Abrir archivo</h2><div class="mal">El archivo no es una simulación válida de TermoBalance.</div>'); }
   };
@@ -1680,7 +1727,7 @@ function xExportar() {
 }
 document.body.insertAdjacentHTML('beforeend', `<section id="diag" hidden><div id="topbar"><div class="tb1"><button class="ib" data-d="deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 6L3 12l6 6M3 12h12a5 5 0 010 10h-4"/></svg></button><button class="ib" data-d="abrirf" title="Abrir archivo"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v11H3z"/></svg></button><button class="ib req-ab" data-d="guardarf" title="Guardar archivo" disabled><svg viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></button><span class="sep"></span><button class="ib" data-d="zmenos" title="Alejar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M16 16l5 5"/></svg></button><button class="ib" data-d="zmas" title="Acercar"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 1014 0a7 7 0 10-14 0M8 11h6M11 8v6M16 16l5 5"/></svg></button><button class="ib req-s" data-d="resolver" title="Simular" disabled><svg viewBox="0 0 24 24"><path d="M7 4l13 8l-13 8z"/></svg></button><button class="ib req-s solo-sim" data-d="unir" title="Conectar" disabled><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 104 0a2 2 0 10-4 0M15 19a2 2 0 104 0a2 2 0 10-4 0M7 9v4a3 3 0 003 3h5"/></svg></button><button class="ib req-s solo-sim" data-d="borrar" title="Borrar objeto" disabled><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><h2 id="tbtitulo"></h2><i id="luz" title="Estado de la simulación"></i><button class="ib" data-d="resolver" title="Simular"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8l4 16l3-8h4"/></svg></button><button class="ib" data-d="tema" data-o="dia" title="Modo día"><svg viewBox="0 0 24 24"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button class="ib" data-d="tema" data-o="noche" title="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button></div><div class="tb2"><button class="tabb req-s" data-d="tab" data-o="sim" disabled>Diagrama</button><button class="tabb req-s solo-sim" data-d="resolver" disabled>▶ Simular</button><button class="tabb req-s solo-sim" data-d="paleta" id="bpal" disabled></button><button class="tabb req-s solo-sim" data-d="res" disabled>Resultados</button><button class="tabb req-ab" data-d="tab" data-o="xl" disabled>Hoja de cálculo</button></div></div>
 <div id="inicio">Elige una opción del menú de la izquierda: componentes, reacciones o simulación.</div><div id="compv"></div><div id="xl"></div><svg id="lz"></svg><div class="zoom"><button data-d="zmas" title="Acercar">+</button><button data-d="zmenos" title="Alejar">−</button><button data-d="zfit" title="Ajustar a la pantalla">⤢</button></div><footer id="pal"><button class="xpal" data-d="paleta" title="Ocultar paleta">×</button><div class="asa">⠿ Paleta</div><div class="paleta lineas"><button data-p="flu"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#1f6fd6"/></svg><small>Materia</small></button><button data-p="ener"><svg viewBox="-16 -8 32 16" width="48" height="22"><path d="M-14-3H2V-7L14 0L2 7V3H-14Z" fill="#ff6a00"/></svg><small>Energía</small></button></div><div class="pbody"><div class="pcats" id="pcats"></div><div class="pder"><input type="search" id="pbus" placeholder="Buscar equipo" aria-label="Buscar equipo" autocomplete="off"><div class="paleta" id="pitems"></div></div></div>
-</footer><div id="estbar"></div><button id="best" data-d="estoc" title="Mostrar barra de estado" aria-label="Mostrar barra de estado">⌃</button><div id="hoja" hidden></div></section>`);
+</footer><div id="hojasbar" hidden></div><div id="hoja" hidden></div></section>`);
 renderPal();
 $('#pal').addEventListener('click', e => {
   const c = e.target.closest('[data-c]'), q = e.target.closest('[data-q]');
@@ -1879,7 +1926,10 @@ const clic = e => {
   if (d === 'xall') xExportar();
   if (d === 'xdel') { const c = XC().cel[xsel]; if (c) { if (v === 'celda') delete XC().cel[xsel]; else { delete c.i; delete c.e; } guardar(); planilla(); } }
   if (d === 'topocultar') document.getElementById('btop').click();
-  if (d === 'estoc') $('#diag').classList.toggle('sinest');
+  if (d === 'hsel') { const i = +v; if (i === LIB.act) hojaMenu(); else irHoja(i); }
+  if (d === 'hnueva') nuevaHoja();
+  if (d === 'hnom') renombrarHoja();
+  if (d === 'hbor') borrarHoja();
   if (d === 'paleta') { sinPaleta = !sinPaleta; anotar('ent_paleta', sinPaleta ? 'no' : 'si'); aspecto(); }
   if (d === 'extab') { $('#ext').classList.toggle('abierto'); $('#bext').classList.toggle('abierto'); }
   if (d === 'mis') misSim();
@@ -2058,4 +2108,27 @@ setTimeout(() => $('#portada').classList.add('fin'), 1600);
 setTimeout(() => $('#portada').remove(), 2100);
 if (typeof window !== 'undefined') window.Diagrama = { resolver };
 setInterval(() => { const z = $('#zpct'); if (z && !$('#diag').hidden && pest === 'sim') { try { z.textContent = Math.round(100 * $('#lz').getBoundingClientRect().width / visible().w) + '%'; } catch (e) {} } }, 400);
+/* hojas estilo Excel y fondo blanco en hoja de cálculo y tuberías */
+{
+  const st = document.createElement('style');
+  st.textContent = `
+#hojasbar{position:fixed;left:0;right:0;bottom:20px;height:36px;z-index:7;display:flex;align-items:stretch;gap:4px;padding:0 8px;background:#f3f3f3;color:#16212b;border-top:1px solid #c8c8c8}
+#hojasbar[hidden]{display:none}
+#hojasbar .htabs{display:flex;overflow-x:auto;scrollbar-width:none}
+#hojasbar .htab{border:0;background:none;color:#444;padding:0 18px;font:500 14px system-ui,sans-serif;white-space:nowrap;border-bottom:3px solid transparent;cursor:pointer}
+#hojasbar .htab:hover{background:#e6e6e6}
+#hojasbar .htab.on{background:#fff;color:#107c41;font-weight:700;border-bottom-color:#107c41;box-shadow:0 0 0 1px #d0d0d0}
+#hojasbar .hadd{border:0;background:none;font-size:22px;color:#444;width:36px;cursor:pointer}#hojasbar .hadd:hover{background:#e6e6e6}
+#hojasbar .hder{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px}#hojasbar .hder button{border:0;background:none;font-size:17px;color:#444;cursor:pointer}
+#diag:not([data-tab=sim]) #hojasbar .hder{display:none}
+#diag[data-tab=sim] #lz{height:calc(100% - 58px)!important}
+#compv,#xl,#inicio{padding-bottom:60px!important;box-sizing:border-box}
+:root[data-tema=noche] #xl,:root[data-tema=noche] #hoja.claro .panel{--fondo:#fff;--lienzo:#fff;--panel:#fff;--barra:#f3f4f6;--boton:#fff;--activo:#e5e7eb;--borde:#cfd8de;--fuerte:#cfd8de;--texto:#16212b;--suave:#6b7a87;--azul:#2563eb;--rojo:#c62828;background:#fff!important;color:#16212b!important;color-scheme:light}
+:root[data-tema=noche] #xl input,:root[data-tema=noche] #hoja.claro .panel input,:root[data-tema=noche] #hoja.claro .panel select{background:#fff;color:#16212b;border-color:#cfd8de}
+`;
+  document.head.appendChild(st);
+  addEventListener('resize', posBarra);
+  if (window.ResizeObserver && $('#side')) new ResizeObserver(posBarra).observe($('#side'));
+  document.addEventListener('click', () => setTimeout(posBarra, 260));
+}
 })();
