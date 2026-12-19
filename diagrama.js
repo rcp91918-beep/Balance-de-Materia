@@ -731,7 +731,7 @@ function calor(b) {
 const HF = { agua:-285.83, oxigeno:0, hidrogeno:0, nitrogeno:0, cloro:0, carbono:0, 'monoxido de carbono':-110.53, 'dioxido de carbono':-393.81,
   metano:-74.6, etano:-84, propano:-103.8, butano:-125.7, 'n-butano':-125.7, etileno:52.4, eteno:52.4, acetileno:227.4, propileno:20, propeno:20,
   'n-hexano':-198.7, hexano:-198.7, ciclohexano:-156.4, benceno:49.1, tolueno:12.4, metanol:-239.2, etanol:-277.6, glicerol:-669.6, glicerina:-669.6,
-  formaldehido:-108.6, acetaldehido:-192.2, acetona:-248.4, 'acido acetico':-484.4, glucosa:-1273.3, sacarosa:-2226,
+  formaldehido:-108.6, acetaldehido:-192.2, acetona:-248.4, 'acido acetico':-484.5, glucosa:-1273.3, sacarosa:-2226,
   amoniaco:-45.9, 'oxido nitrico':91.3, 'dioxido de nitrogeno':33.2, 'dioxido de azufre':-296.8, 'trioxido de azufre':-395.7,
   'sulfuro de hidrogeno':-20.6, 'cloruro de hidrogeno':-92.3, 'acido sulfurico':-814, 'hidroxido de sodio':-425.8 };
 const hf = c => HF[c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()];
@@ -1589,7 +1589,7 @@ function misSim() {
 function abrirGuardada(k) {
   let d; try { d = JSON.parse(localStorage.getItem('ent_mis') || '{}')[k]; } catch (e) {} if (!d) return;
   ponerLibro(d); ultimo = JSON.stringify(libro()); manejo = null; hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
-  guardar(); cerrar(); pestana(d.comps.length && d.modelo ? 'sim' : 'menu');
+  guardar(); cerrar(); pestana(D.comps.length && D.modelo ? 'sim' : 'menu');
 }
 function abrirArchivo() {
   /* con el selector moderno se conserva el archivo abierto: "Guardar" lo sobrescribe sin preguntar */
@@ -1603,7 +1603,7 @@ function abrirArchivo() {
         if (!x.modelo && x.bloques.length) x.modelo = 'ideal'; });
       d.nombre = (d.nombre || hs[0].nombre || f.name.replace(/\.(termo\.)?json$|\.termo$/i, '')).trim() || 'Simulación sin título';
       ponerLibro(d); ultimo = JSON.stringify(libro()); manejo = h || null; if (h) idbSet(D.nombre, h); hist = []; R = null; bor = {}; vista = null; modo = ''; subv = 'comp';
-      guardar(); pestana(d.comps.length && d.modelo ? 'sim' : 'menu');
+      guardar(); pestana(D.comps.length && D.modelo ? 'sim' : 'menu');
     } catch (e) { hoja('<h2>Abrir archivo</h2><div class="mal">El archivo no es una simulación válida de TermoBalance.</div>'); }
   };
   const clasico = () => {
