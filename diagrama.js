@@ -1737,6 +1737,7 @@ function borrarHoja() {
   $('#hoja').onkeydown = null; $('#hoja').hidden = true; hist = []; R = null; bor = {}; vista = null; modo = ''; origen = 0; guardar(); pestana(pest);
 }
 function pestana(p, sub) {
+  if (window.TablasTub) TablasTub.cerrar();
   if (!permitido(p)) p = 'menu';
   pest = p; if (p === 'comp') subv = sub || subv || 'comp';
   $('#diag').hidden = false; $('#diag').dataset.tab = pest; $('#diag').dataset.sub = subv; $('#side').dataset.tab = pest;
@@ -1936,7 +1937,7 @@ $('#pal').addEventListener('click', e => {
 });
 $('#pbus').addEventListener('input', renderPal);
 $('#pal').addEventListener('change', e => { if (e.target.id === 'nefectos') nEf = +e.target.value; });
-document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><p id="dsub"></p></aside>`);
+document.body.insertAdjacentHTML('beforeend', `<button id="btop" aria-label="Ocultar barra superior" title="Ocultar / mostrar barra superior"><svg viewBox="0 0 24 24"><path d="M4 17L12 7l8 10z"/></svg></button><button id="burger" aria-label="Menú">☰</button><aside id="side"><button id="bocultar" title="Ocultar menú" aria-label="Ocultar menú">◀</button><button class="pill" id="bsis" data-d="sis"></button><button class="pill req-ab" data-d="guardarf" disabled>Guardar Archivo</button><button class="pill" data-d="abrirf">Abrir Archivo</button><button class="pill" id="bcrear" data-d="crear">Crear Simulación<i class="est"></i></button><button class="pill req-ab" id="bcomp" data-d="tab" data-o="comp" data-s="comp" disabled>Compuestos<i class="est"></i></button><button class="pill req-ab" id="bmod" data-d="tab" data-o="comp" data-s="modelo" disabled>Modelo Termodinámico<i class="est"></i></button><button class="pill req-s" data-d="tab" data-o="sim" disabled>Simulación</button><button class="pill req-c" data-d="tab" data-o="reac" disabled>Reacciones</button><button class="pill" id="bext" data-d="extab">Tablas de vapor</button><div id="ext"></div><div id="tubmenu"></div><p id="dsub"></p></aside>`);
 /* menú único: las secciones de la app (Tabla, Presión de vapor, Favoritos...) se reflejan aquí; Balance ya no se usa */
 const ETQ = { tablas: 'Tablas de vapor', psat: 'Ec. de Antoine', balance: 'Cálculo de Entalpías', fav: 'Favoritos' };
 const navOrig = ['tablas', 'psat', 'balance'].map(v => document.querySelector(`nav button[data-v="${v}"]`)).filter(Boolean);
@@ -1945,7 +1946,10 @@ $('#ext').innerHTML = navOrig.map((b, i) => {
   const l = window.App && App.lista(b.dataset.v);
   if (!l) return `<button class="pill ext" data-x="${i}">${ETQ[b.dataset.v] || b.textContent}</button>`;
   return `<button class="pill ext" data-x="${i}" aria-expanded="false">${ETQ[b.dataset.v] || b.textContent}<span class="flecha">▸</span></button><div class="subm" hidden>${l.map(([id, t]) => `<button class="pill ext subop" data-x="${i}" data-id="${esc(id)}">${esc(t)}</button>`).join('')}</div>`;
-}).join('') + '<button class="pill" data-d="tubmodal">Tuberías</button>';
+}).join('');
+/* tablas de tuberías (traslado del programa Tuberías): una opción del menú por categoría, debajo de las tablas de vapor */
+const TAB_TUB = ['Tuberías', 'Agua y fluidos', 'Rugosidad y fT', 'Presión de vapor', 'Accesorios y K', 'Cambios de sección', 'Conversiones'];
+$('#tubmenu').innerHTML = TAB_TUB.map(c => `<button class="pill" data-d="ttab" data-o="${esc(c)}">${esc(c)}</button>`).join('');
 const enLienzo = e => new DOMPoint(e.clientX, e.clientY).matrixTransform($('#lz').getScreenCTM().inverse());
 const punto = e => { const p = enLienzo(e); return ancho() ? [p.y, p.x / 1.5] : [p.x, p.y]; };
 function conectarE(e, x, y) { const b = cerca(x, y, 0); if (!b) return false; e.b = b.id; colocar(e, b, true, true); return true; }
@@ -2120,12 +2124,13 @@ const clic = e => {
     const abrir = x.nextElementSibling.hidden; x.nextElementSibling.hidden = !abrir;
     x.setAttribute('aria-expanded', abrir); x.querySelector('.flecha').textContent = abrir ? '▾' : '▸'; return;
   }
-  if (x) { $('#diag').hidden = true; $('#side').dataset.tab = 'app'; document.querySelectorAll('#side .pill').forEach(p => p.classList.toggle('on', p === x)); $('#side').classList.remove('ab'); const nav = navOrig[+x.dataset.x]; return x.dataset.id ? App.abrir(nav.dataset.v, x.dataset.id) : nav.click(); }
+  if (x) { if (window.TablasTub) TablasTub.cerrar(); $('#diag').hidden = true; $('#side').dataset.tab = 'app'; document.querySelectorAll('#side .pill').forEach(p => p.classList.toggle('on', p === x)); $('#side').classList.remove('ab'); const nav = navOrig[+x.dataset.x]; return x.dataset.id ? App.abrir(nav.dataset.v, x.dataset.id) : nav.click(); }
   const t = e.target.closest('[data-d]'); if (!t) return;
   $('#side').classList.remove('ab');
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
+  if (d === 'ttab') { if (window.TablasTub) { document.querySelectorAll('#side .pill').forEach(p => p.classList.toggle('on', p === t)); TablasTub.abrir(v); } else aviso('Falta tablas.js'); }
   if (d === 'vsec') verSeccion(v);
   if (d === 'soltarAcc' && b) { delete b.en; delete b.dx; delete b.ext; delete b.en2; delete b.ext2; cerrar(); lienzo(); }
   if (d === 'rotAcc' && b) { snap(); b.rot = (((b.rot || 0) + +v) % 360 + 360) % 360; guardar(); lienzo(); }
