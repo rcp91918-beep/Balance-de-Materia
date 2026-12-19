@@ -431,8 +431,8 @@ function formulario(b, ctx) {
     ${campo('Di', 'Diámetro interior (mm), opcional', 'el de la tabla')}${campo('L', 'Longitud (m)')}${campo('z', 'Elevación Δz (m): + sube, − baja', '0')}${campoQ}${campo('eps', 'Rugosidad ε (m)')}
     <div id="tf-acc">${htmlAcc(d, ctx)}</div>
     ${campo('K', 'K adicional (manual)', '0')}${campo('rho', 'Densidad ρ (kg/m³)')}${campo('mu', 'Viscosidad μ (Pa·s)')}
-    <h3 style="margin-top:12px">Mostrar en el diagrama</h3>
-    <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción'], ['L', 'Longitud'], ['dP', 'Caída de presión']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label>${k === 'dP' ? ` <select data-tup="1" style="width:92px;margin-left:8px">${unidadesP(ctx).map(x => `<option${x === unidadP(d, ctx) ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table>
+    <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:12px"><div style="flex:1 1 200px"><h3>Mostrar de «${String(b.n).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}»</h3>
+    <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción'], ['L', 'Longitud'], ['dP', 'Caída de presión']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label>${k === 'dP' ? ` <select data-tup="1" style="width:92px;margin-left:8px">${unidadesP(ctx).map(x => `<option${x === unidadP(d, ctx) ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table></div>${ctx && ctx.infoSistema ? `<div id="tf-sis" style="flex:1 1 200px">${ctx.infoSistema()}</div>` : ''}</div>
     <button class="btn" data-tf-todas="1">Aplicar a todas las tuberías</button>
     <button class="btn" data-tf-calc="1">Calcular</button><div id="tf-res"></div></div>`;
 }
@@ -454,6 +454,7 @@ function enlazar(root, b, guardar, ctx) {
   box.addEventListener('input', e => { const k = e.target.dataset.tf; if (!k || e.target.tagName === 'SELECT') return; poner(k, e.target.value); guardar(); if (k === 'K' || k === 'Di') ver(); redib(); });
   box.addEventListener('change', e => {
     const t = e.target;
+    if (t.dataset.sis != null) { if (ctx && ctx.sisCambio) { ctx.sisCambio(t); if (t.dataset.sis === 'modo') box.querySelector('#tf-sis').innerHTML = ctx.infoSistema(); } return; }
     if (t.dataset.tv) { d.ver = { ...d.ver, [t.dataset.tv]: t.checked }; guardar(); return redib(); }
     if (t.dataset.tup) { d.uP = t.value; guardar(); return redib(); }
     if (t.dataset.tu) { /* otra unidad: el número escrito se conserva y pasa a leerse en la nueva */
