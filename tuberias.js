@@ -427,16 +427,20 @@ function formulario(b, ctx) {
   const u = unidadQ(d, ctx), campoQ = ctx && ctx.unidades
     ? `<label class="campo">Caudal<span style="white-space:nowrap"><input data-tf="Q" inputmode="decimal" value="${vacia(d.Q) ? '' : ctx.conv(d.Q, u, 1)}" placeholder="el de la corriente" style="width:100px"> <select data-tu="Q" style="width:96px">${ctx.unidades().map(x => `<option${x === u ? ' selected' : ''}>${x}</option>`).join('')}</select></span></label>`
     : campo('Q', 'Caudal (m³/h)');
-  return `<div class="card" id="tf"><h3>Opciones de la tubería</h3>
+  const nomB = String(b.n).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* el formulario se reparte en secciones (data-sec); la barra de botones de arriba la pone diagrama.js */
+  return `<div class="card" id="tf"><div data-sec="tub"><h3>Opciones de la tubería</h3>
     <label class="campo">Material<select data-tf="tabla">${opt(Object.keys(T).map(k => [k, k]), d.tabla)}</select></label>
     <label class="campo">Tamaño<select data-tf="tam">${opt(T[d.tabla].etq.map((e, i) => [i, e]), d.tam)}</select></label>
     ${campo('Di', 'Diámetro interior (mm), opcional', 'el de la tabla')}${campo('L', 'Longitud (m)')}${campo('z', 'Elevación Δz (m): + sube, − baja', '0')}${campoQ}${campo('eps', 'Rugosidad ε (m)')}
-    <div id="tf-acc">${htmlAcc(d, ctx)}</div>
-    ${campo('K', 'K adicional (manual)', '0')}${campo('rho', 'Densidad ρ (kg/m³)')}${campo('mu', 'Viscosidad μ (Pa·s)')}
-    <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:12px"><div style="flex:1 1 200px"><h3>Mostrar de «${String(b.n).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}»</h3>
-    <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción'], ['L', 'Longitud'], ['dP', 'Caída de presión']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label>${k === 'dP' ? ` <select data-tup="1" style="width:92px;margin-left:8px">${unidadesP(ctx).map(x => `<option${x === unidadP(d, ctx) ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table></div>${ctx && ctx.infoSistema ? `<div id="tf-sis" style="flex:1 1 200px">${ctx.infoSistema()}</div>` : ''}</div>
-    <button class="btn" data-tf-todas="1">Aplicar a todas las tuberías</button>
-    <button class="btn" data-tf-calc="1">Calcular</button><div id="tf-res"></div></div>`;
+    ${campo('rho', 'Densidad ρ (kg/m³)')}${campo('mu', 'Viscosidad μ (Pa·s)')}</div>
+    <div data-sec="acc"><h3>Accesorios</h3><div id="tf-acc">${htmlAcc(d, ctx)}</div>
+    ${campo('K', 'K adicional (manual)', '0')}</div>
+    <div data-sec="mos"><h3>Mostrar de «${nomB}»</h3>
+    <table>${[['Q', 'Caudal'], ['Re', 'Número de Reynolds'], ['f', 'Factor de fricción'], ['L', 'Longitud'], ['dP', 'Caída de presión']].map(([k, n]) => `<tr><td><label><input type="checkbox" data-tv="${k}"${d.ver[k] ? ' checked' : ''}> ${n}</label>${k === 'dP' ? ` <select data-tup="1" style="width:92px;margin-left:8px">${unidadesP(ctx).map(x => `<option${x === unidadP(d, ctx) ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table>
+    ${ctx && ctx.infoSistema ? `<div id="tf-sis" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(0,0,0,.12)">${ctx.infoSistema()}</div>` : ''}
+    <button class="btn" data-tf-todas="1" style="margin-top:12px">Aplicar a todas las tuberías</button></div>
+    <div data-sec="res"><h3>Resultado</h3><div id="tf-res"></div></div></div>`;
 }
 function calcularEn(box, d, ctx) {
   const out = box.querySelector('#tf-res'), D = diamDe(d), rho = nv(d.rho);
@@ -473,7 +477,9 @@ function enlazar(root, b, guardar, ctx) {
     }
     guardar(); ver(); redib();
   });
-  box.querySelector('[data-tf-calc]').addEventListener('click', () => calcularEn(box, d, ctx));
+  /* el botón Calcular está en la barra de arriba (fuera de #tf); después se muestra la sección Resultado */
+  const bCalc = root.querySelector('[data-tf-calc]') || box.querySelector('[data-tf-calc]');
+  if (bCalc) bCalc.addEventListener('click', () => { calcularEn(box, d, ctx); if (ctx && ctx.verSec) ctx.verSec('res'); });
   /* copia lo marcado en "Mostrar en el diagrama" (y la unidad de ΔP) a todas las tuberías del diagrama */
   box.querySelector('[data-tf-todas]').addEventListener('click', () => {
     (ctx && ctx.tubos ? ctx.tubos() : []).forEach(o => { if (o === b) return; const od = o.tub = datosDe(o); od.ver = { ...d.ver }; if (d.uP) od.uP = d.uP; });

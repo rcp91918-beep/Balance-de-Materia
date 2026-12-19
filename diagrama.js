@@ -340,7 +340,7 @@ function ctxBomba(b) {
 const txtDato = z => typeof z === 'string' ? esc(z) : esc(z.a) + ' ' + (z.d ? `<tspan class="dato">${esc(z.v)}</tspan>` : esc(z.v));
 const ctxTubo = t => ({
   accs: () => accDe(t), tubos: () => D.bloques.filter(tuboB), bombaTxt: id => { const a = bl(id); return a && window.Tuberias ? Tuberias.bombaTxt(a, ctxBomba(a)) : ''; }, caudal: () => flujoTramo(t, true), caudalR: () => flujoTramo(t, false), tramo: () => grupoUnido(t).size,
-  unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), unidadesP: () => unidades('p'), convP: (v, u, i) => conv(v, 'p', u, i), redibujar: () => lienzo(), infoSistema: () => panelSistema(t), sisCambio: el => sisCambio(t, el)
+  unidades: () => unidades('V'), conv: (v, u, i) => conv(v, 'V', u, i), unidadesP: () => unidades('p'), convP: (v, u, i) => conv(v, 'p', u, i), redibujar: () => lienzo(), infoSistema: () => panelSistema(t), sisCambio: el => sisCambio(t, el), verSec: k => verSeccion(k)
 });
 /* ---------- sistema de tuberías: altura entre entrada y salida e información general (real e ideal) ---------- */
 const UALT = { m: 1, cm: .01, mm: .001, ft: .3048, in: .0254 };
@@ -1458,6 +1458,15 @@ function hojaEfecto(b, nota = '', bien = false) {
     bs[m[1] - 1][m[2]] = e.target.value; R = null; $('#evres').innerHTML = ''; guardar(); lienzo();
   };
 }
+/* hoja de una tubería: botones horizontales arriba, uno por sección (Conexiones, Tubería, Accesorios, Mostrar) */
+let secAct = 'tub';
+const SECS = [['con', 'Conexiones'], ['tub', 'Tubería'], ['acc', 'Accesorios'], ['mos', 'Mostrar']];
+const barraSec = alerta => `<div class="secbar"><div class="sectabs">${SECS.map(([k, n]) => `<button type="button" data-d="vsec" data-o="${k}"${k === 'con' && alerta ? ' class="al"' : ''}>${n}</button>`).join('')}<button type="button" data-d="vsec" data-o="res" hidden>Resultado</button></div><button type="button" class="seccalc" data-tf-calc="1">Calcular</button></div>`;
+function verSeccion(k) {
+  const h = $('#hoja'); if (!h) return; secAct = k;
+  h.querySelectorAll('[data-sec]').forEach(el => { el.hidden = el.dataset.sec !== k; });
+  h.querySelectorAll('.sectabs button').forEach(bt => { bt.classList.toggle('on', bt.dataset.o === k); if (bt.dataset.o === 'res' && k === 'res') bt.hidden = false; });
+}
 function hojaBloque(b, nota = '', bien = false) {
   if (b.tren) return hojaEfecto(b, nota, bien);
   if (b.en) { const t = bl(b.en); hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}<div class="ok">${b.en2 ? `Codo que une las tuberías «${esc(t ? t.n : '')}» y «${esc(bl(b.en2) ? bl(b.en2).n : '')}». Si lo arrastras, se suelta; las dos tuberías se mueven juntas.` : (b.ext ? 'Codo en la punta de' : 'Enganchado a') + ' la tubería «' + esc(t ? t.n : '') + '». ' + (b.ext ? 'Arrástralo a la otra punta, o gíralo con el círculo de arriba o con los botones.' : 'Arrástralo a la izquierda o a la derecha sobre el tubo; si lo sacas del tubo, se suelta.')}</div>${b.ext && !b.en2 ? '<div class="fila"><button class="btn" data-d="rotAcc" data-o="-45">↺ 45°</button><button class="btn" data-d="rotAcc" data-o="45">↻ 45°</button><button class="btn" data-d="rotAcc" data-o="90">↻ 90°</button><button class="btn" data-d="rotAcc" data-o="180">Voltear</button></div>' : ''}${b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.formularioBomba(b, ctxBomba(b)) : ''}<button class="btn" data-d="soltarAcc">Soltar del tubo</button> <button class="btn" data-d="cerrar">Cerrar</button>`); $('#hoja').oninput = e => { if (e.target.dataset.f === 'n') { b.n = e.target.value; guardar(); lienzo(); } }; if (b.eq && esBomba(b.eq) && window.Tuberias) Tuberias.enlazarBomba($('#hoja'), b, guardar, ctxBomba(b)); $('#hoja').dataset.b = b.id; return; }
@@ -1468,13 +1477,14 @@ function hojaBloque(b, nota = '', bien = false) {
     <select data-con="${k}" style="width:100%"><option value="">&lt;&lt; Corriente &gt;&gt;</option>${libres.map(c => `<option value="${esc(c.n)}">Corriente ${esc(c.n)}</option>`).join('')}<option value="+">+ Nueva corriente</option></select></div>`;
   };
   const falta = tanqueB(b) || (!D.corr.some(c => c.a === b.id || c.de === b.id) && !D.ener.some(e => e.b === b.id)) ? '' : !D.corr.some(c => c.a === b.id) ? 'Requiere una corriente de entrada' : !D.corr.some(c => c.de === b.id) ? 'Requiere una corriente de salida' : '';
-  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${b.eq && esTubo(b.eq) && window.Tuberias ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}${b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.formularioBomba(b, ctxBomba(b)) : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
+  const tub = !!(b.eq && esTubo(b.eq) && window.Tuberias);
+  hoja(`<h2>${esc(b.eq || TIPOS[b.t][0])}: ${esc(b.n)}</h2>${tub ? barraSec(!!falta && !intermedia(b)) : ''}${tub ? '<div data-sec="tub">' : ''}${campo('Nombre', 'n', b.n)}${b.eq && esTubo(b.eq) ? `<div class="fila"><button class="btn" data-d="angTubo" data-o="0">Horizontal</button><button class="btn" data-d="angTubo" data-o="90">Vertical</button><button class="btn" data-d="angTubo" data-o="+45">↻ 45°</button></div>` : ''}${tub ? '</div>' : ''}${tub ? Tuberias.formulario(b, ctxTubo(b)) : ''}${b.eq && esTanque(b.eq) ? hojaTanque(b) : ''}${b.eq && esBomba(b.eq) && window.Tuberias ? Tuberias.formularioBomba(b, ctxBomba(b)) : ''}${tub ? '<div data-sec="con">' : ''}<div class="cols">${columna('ent', 'Entradas')}${columna('sal', 'Salidas')}</div>
   <small>Elige una corriente de la lista o crea una nueva.</small>
   ${enerBloque(b)}
   ${salidasReactor(b)}
   ${reacBloque(b)}
   <div class="${!bien && (falta || nota) ? 'mal' : 'ok'}">${esc(nota || falta || 'OK')}</div>
-  <details><summary>Cambiar tipo de bloque</summary><div class="tipos">${Object.keys(TIPOS).map(t => `<button data-d="tipo" data-o="${t}" class="${b.t === t ? 'on' : ''}">${icono(t)}<br>${TIPOS[t][0]}</button>`).join('')}</div></details>
+  <details><summary>Cambiar tipo de bloque</summary><div class="tipos">${Object.keys(TIPOS).map(t => `<button data-d="tipo" data-o="${t}" class="${b.t === t ? 'on' : ''}">${icono(t)}<br>${TIPOS[t][0]}</button>`).join('')}</div></details>${tub ? '</div>' : ''}
   <button class="grande" data-d="simbloque">Simular</button><button class="btn" data-d="cerrar">Cerrar</button>`);
   $('#hoja').oninput = e => {
     const t = e.target, { f, rx, cv, cb, dh } = t.dataset;
@@ -1486,6 +1496,7 @@ function hojaBloque(b, nota = '', bien = false) {
   };
   $('#hoja').dataset.b = b.id;
   if (b.eq && esTubo(b.eq) && window.Tuberias) Tuberias.enlazar($('#hoja'), b, guardar, ctxTubo(b));
+  if (tub) verSeccion(secAct === 'res' ? 'tub' : secAct);
   if (b.eq && (esTubo(b.eq) || esBomba(b.eq))) $('#hoja').classList.add('claro');
   if (b.eq && esBomba(b.eq) && window.Tuberias) Tuberias.enlazarBomba($('#hoja'), b, guardar, ctxBomba(b));
   if (b.eq && esTanque(b.eq)) enlazaTanque(b);
@@ -2115,6 +2126,7 @@ const clic = e => {
   const d = t.dataset.d, v = t.dataset.o, b = bl(+$('#hoja').dataset.b);
   if (d === 'volver') $('#diag').hidden = true;
   if (d === 'cerrar') cerrar();
+  if (d === 'vsec') verSeccion(v);
   if (d === 'soltarAcc' && b) { delete b.en; delete b.dx; delete b.ext; delete b.en2; delete b.ext2; cerrar(); lienzo(); }
   if (d === 'rotAcc' && b) { snap(); b.rot = (((b.rot || 0) + +v) % 360 + 360) % 360; guardar(); lienzo(); }
   if (d === 'angTubo' && b) { snap(); b.ang = v === '+45' ? ((b.ang || 0) + 45) % 360 : +v; guardar(); lienzo(); }
@@ -2347,6 +2359,14 @@ setInterval(() => { const z = $('#zpct'); if (z && !$('#diag').hidden && pest ==
 :root[data-tema=noche] #hoja.claro .panel{--dato:#0a6cff}
 :root[data-tema=noche] #hoja.claro .panel input:not([type=checkbox]),:root[data-tema=noche] #hoja.claro .panel select{color:var(--dato)}
 #lz tspan.dato{fill:var(--dato);font-weight:700}
+#hoja [data-sec][hidden]{display:none!important}
+#hoja .secbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;padding:8px 0;margin:6px 0 10px;background:var(--panel,#fff);border-bottom:1px solid var(--borde,#cfd8de)}
+#hoja .sectabs{flex:1;min-width:0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+#hoja .sectabs::-webkit-scrollbar{display:none}
+#hoja .sectabs button{flex:none;width:auto;margin:0;border:0;border-radius:8px;padding:8px 11px;background:none;color:var(--suave,#6b7a87);font:500 13px system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+#hoja .sectabs button.on{background:var(--activo,#e5e7eb);color:var(--texto,#16212b);font-weight:700}
+#hoja .sectabs button.al::after{content:"";display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;background:#c62828}
+#hoja .secbar .seccalc{flex:none;width:auto;margin:0;border:0;border-radius:8px;padding:9px 13px;background:#191919;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer}
 `;
   document.head.appendChild(st);
   addEventListener('resize', posBarra);
