@@ -36,9 +36,118 @@ function interp1d(t, x) { const f = t.filas; return t.cols.slice(1).map((_, k) =
 function interp2d(t, r, c) { const f = t.filas.filter(x => typeof x[0] === 'number'), cs = t.cols.slice(1).map(parseFloat); return lin(r, f.map(x => x[0]), f.map(x => lin(c, cs, x.slice(1)))); }
 async function copiar(x) { try { await navigator.clipboard.writeText(x); } catch (_) { const t = document.createElement('textarea'); t.value = x; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (_) {} t.remove(); } }
 
+
+/* ---------- favoritos (traslado del programa Tuberías): círculo en cada valor de las tablas ---------- */
+const FKEY = 'tuberias-fav'; let favs = [];
+try { const x = JSON.parse(localStorage.getItem(FKEY) || '[]'); if (Array.isArray(x)) favs = x.filter(k => typeof k === 'string'); } catch (_) {}
+const saveFav = () => { try { localStorage.setItem(FKEY, JSON.stringify(favs)); } catch (_) {} };
+const isFav = k => favs.includes(k);
+const fs = k => `<button type="button" class="chk" data-fav="${esc(k)}" role="checkbox" aria-checked="${isFav(k)}" aria-pressed="${isFav(k)}" aria-label="Agregar a Favoritos" title="Favoritos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`;
+function renderFav() {
+  const el = $('#tt-fav'), G = new Map();
+  for (const k of favs) {
+    const [tp, a, b, c] = k.split('|'); if (tp !== 't') continue;
+    const t = T[a]; if (!t || !t.filas[+b] || t.cols[+c] === undefined) continue;
+    const gid = 't|' + a + '|' + b; if (!G.has(gid)) G.set(gid, { org: `${a} · ${t.etq[+b]}`, rows: [] });
+    G.get(gid).rows.push(`<div class="fr" data-k="${esc(k)}">${fs(k)}<div class="ft"><span>${esc(t.cols[+c])}</span></div><b>${esc(fmt(t.filas[+b][+c]))}</b></div>`);
+  }
+  const grp = [...G.entries()].map(([gid, g]) => `<section class="fgp" data-g="${esc(gid)}"><div class="fgh"><span class="fg">${esc(g.org)}</span><span class="hd" role="button" tabindex="0" aria-label="Arrastrar el grupo para ordenar (o flechas arriba y abajo)" title="Arrastrar grupo completo"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span></div><div class="fga"><button type="button" class="cpx" data-copy="${esc(gid)}">Copiar como imagen</button></div><div class="fl">${g.rows.join('')}</div></section>`).join('');
+  el.innerHTML = G.size ? `<h2>Favoritos</h2><small>Se actualizan solos. Arrastra ⋮⋮ en el título del grupo para mover el grupo completo; toca el círculo para quitar.</small><button type="button" class="cp" id="tt-favall" style="margin-top:10px">Copiar todo como imagen</button><div id="tt-fl2">${grp}</div>`
+    : '<h2>Favoritos</h2><div class="empty">Aún no hay favoritos.<br>Toca el círculo ○ en cualquier cuadrito de las tablas.</div>';
+}
+function favDatos(gids) {
+  const out = [];
+  root.querySelectorAll('#tt-fav .fgp').forEach(g => {
+    if (gids && !gids.includes(g.dataset.g)) return;
+    out.push({ t: g.querySelector('.fg').textContent.replace(/\s+/g, ' ').trim(),
+      f: [...g.querySelectorAll('.fr')].map(r => [((r.querySelector('.ft span') || {}).textContent || '').replace(/\s+/g, ' ').trim(), ((r.querySelector('b') || {}).textContent || '').replace(/\s+/g, ' ').trim()]) });
+  });
+  return out;
+}
+function dibujarFav(G) {
+  const W = 760, P = 28, sc = 2, fam = '"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const wrap = (txt, font, max) => { x.font = font; const L = []; let cur = ''; for (const w of txt.split(' ')) { const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > max && cur) { L.push(cur); cur = w; } else cur = t; } if (cur) L.push(cur); return L; };
+  const B = G.map(g => { const tl = wrap(g.t, '700 20px ' + fam, W - 2 * P); return { g, tl, alto: tl.length * 26 + 8 + g.f.length * 34 + 22 }; });
+  const H = P + B.reduce((a, b) => a + b.alto, 0) - 22 + P;
+  c.width = W * sc; c.height = H * sc; x.scale(sc, sc);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
+  let y = P;
+  B.forEach((b, i) => {
+    if (i) { x.strokeStyle = '#BCC8D6'; x.lineWidth = 1; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(P, y - 12); x.lineTo(W - P, y - 12); x.stroke(); x.setLineDash([]); }
+    x.fillStyle = '#2D4666'; x.font = '700 20px ' + fam; x.textAlign = 'left';
+    b.tl.forEach(l => { y += 22; x.fillText(l, P, y); y += 4; });
+    y += 8;
+    b.g.f.forEach(([l, v], k) => {
+      if (k) { x.strokeStyle = '#E3ECF0'; x.lineWidth = 1; x.beginPath(); x.moveTo(P, y); x.lineTo(W - P, y); x.stroke(); }
+      y += 23;
+      x.font = '700 17px ' + fam; const vw = x.measureText(v).width;
+      x.font = '400 17px ' + fam; let t = l; const max = W - 2 * P - vw - 20;
+      while (t.length > 3 && x.measureText(t).width > max) t = t.slice(0, -2);
+      if (t !== l) t = t.trimEnd() + '…';
+      x.fillStyle = '#1B2A35'; x.textAlign = 'left'; x.fillText(t, P, y);
+      x.font = '700 17px ' + fam; x.textAlign = 'right'; x.fillText(v, W - P, y); x.textAlign = 'left';
+      y += 11;
+    });
+    y += 22;
+  });
+  return c;
+}
+function saveOrder() { const l = $('#tt-fl2'); if (!l) return; const ord = [...l.querySelectorAll('.fr')].map(r => r.dataset.k), rest = favs.filter(k => !ord.includes(k)); favs = [...ord, ...rest]; saveFav(); }
+async function copiarFav(bt) {
+  const G = favDatos(bt.id === 'tt-favall' ? null : [bt.dataset.copy]), o = bt.textContent; if (!G.length) return;
+  const mk = async () => { if (document.fonts && document.fonts.ready) await document.fonts.ready; return await new Promise(r => dibujarFav(G).toBlob(r, 'image/png')); };
+  let msg = 'No se pudo copiar';
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': mk() })]); msg = '¡Imagen copiada!'; }
+  catch (_) {
+    try {
+      const b = await mk(), f = new File([b], 'favoritos.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); msg = 'Compartida'; }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'favoritos.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); msg = 'Imagen descargada'; }
+    } catch (_) {}
+  }
+  bt.textContent = msg; setTimeout(() => { if (bt.isConnected) bt.textContent = o; }, 1800);
+}
+function arrastrarGrupo(e) {
+  const h = e.target.closest('.hd'); if (!h) return; e.preventDefault();
+  const row = h.closest('.fgp'), list = row.parentNode; row.classList.add('drag');
+  row.style.transform = 'none'; const grab = e.clientY - row.getBoundingClientRect().top;
+  const mv = ev => {
+    row.style.transform = 'none'; const h2 = row.offsetHeight, top = ev.clientY - grab, ctr = top + h2 / 2;
+    for (let g = 0; g < 30; g++) {
+      let m = false; const pv = row.previousElementSibling, nx = row.nextElementSibling;
+      if (pv) { const r = pv.getBoundingClientRect(); if (ctr < r.top + r.height / 2) { list.insertBefore(row, pv); m = true; } }
+      if (!m && nx) { const r = nx.getBoundingClientRect(); if (ctr > r.top + r.height / 2) { list.insertBefore(row, nx.nextSibling); m = true; } }
+      if (!m) break;
+    }
+    row.style.transform = 'none'; const nat2 = row.getBoundingClientRect().top; row.style.transform = `translateY(${top - nat2}px)`;
+  };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); row.classList.remove('drag'); row.style.transform = ''; saveOrder(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+function teclaGrupo(e) {
+  const h = e.target.closest('.hd'); if (!h || !['ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault();
+  const row = h.closest('.fgp'), l = row.parentNode;
+  if (e.key === 'ArrowUp' && row.previousElementSibling) l.insertBefore(row, row.previousElementSibling);
+  else if (e.key === 'ArrowDown' && row.nextElementSibling) l.insertBefore(row, row.nextElementSibling.nextSibling);
+  row.querySelector('.hd').focus(); saveOrder();
+}
+function mostrarFav() { $('#tt-title').textContent = 'Favoritos'; $('#tt-main').hidden = true; $('#tt-fav').hidden = false; renderFav(); }
+
+/* ---------- modo día / noche: usa el mismo interruptor de la barra principal del programa ---------- */
+function marcaTema() { if (!root) return; const n = document.documentElement.dataset.tema === 'noche'; root.querySelectorAll('.tema').forEach(b => b.classList.toggle('on', (b.dataset.tt === 'noche') === n)); }
+function tema(v) {
+  const act = document.documentElement.dataset.tema === 'noche' ? 'noche' : 'dia';
+  if (v !== act) {
+    const o = document.querySelector(`[data-d=tema][data-o=${v}]`);
+    if (o) o.click(); else { document.documentElement.dataset.tema = v; try { localStorage.setItem('ent_tema', v); } catch (_) {} }
+  }
+  marcaTema();
+}
+
 /* ---------- vista ---------- */
 function setCat(c) {
-  st.cat = c; $('#tt-title').textContent = c;
+  st.cat = c; $('#tt-title').textContent = c; $('#tt-main').hidden = false; $('#tt-fav').hidden = true;
   const names = ORDER.filter(n => T[n].cat === c);
   $('#tt-tabsel').innerHTML = opts(names.map(n => [n, n]), names[0]);
   setTab(names[0]);
@@ -61,7 +170,7 @@ const convHtml = f => `<label class="f"><span>Valor en ${esc(f[0])}</span><input
  <button type="button" class="cp" id="tt-cvc" style="margin-top:10px" disabled>Copiar resultado</button>`;
 function renderDetail() {
   const t = T[st.tab];
-  $('#tt-detail').innerHTML = `<label class="f hsel"><span>Elegir fila</span><select id="tt-rowsel2" aria-label="Elegir fila">${opts(t.etq.map((e, i) => [String(i), e]), String(st.row))}</select></label><small>${esc(st.tab)}</small><dl class="kv" style="grid-template-columns:1fr 1fr">${t.cols.map((c, j) => `<div><dt><span>${esc(c)}</span></dt><dd>${esc(fmt(t.filas[st.row][j]))}</dd></div>`).join('')}</dl>${st.tab === CONV ? convHtml(t.filas[st.row]) : ''}`;
+  $('#tt-detail').innerHTML = `<label class="f hsel"><span>Elegir fila</span><select id="tt-rowsel2" aria-label="Elegir fila">${opts(t.etq.map((e, i) => [String(i), e]), String(st.row))}</select></label><small>${esc(st.tab)}</small><dl class="kv" style="grid-template-columns:1fr 1fr">${t.cols.map((c, j) => `<div><dt><span>${esc(c)}</span>${fs('t|' + st.tab + '|' + st.row + '|' + j)}</dt><dd>${esc(fmt(t.filas[st.row][j]))}</dd></div>`).join('')}</dl>${st.tab === CONV ? convHtml(t.filas[st.row]) : ''}`;
 }
 function renderIp() {
   const t = T[st.tab];
@@ -135,21 +244,46 @@ body.tt-open #side,body.tt-open #burger{z-index:20!important}
 #tt .err{color:var(--err);font-weight:600;margin-top:10px}
 @media(min-width:720px){#tt .bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(min-width:900px){#tt .tgrid{grid-template-columns:minmax(300px,360px) minmax(0,1fr);align-items:start}#tt .tgrid aside{position:sticky;top:0}#tt .tw{max-height:calc(100vh - 250px)}}
+#tt .kv dt{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
+#tt .chk{flex:none;width:22px!important;height:22px!important;min-height:0!important;padding:0!important;border:2px solid var(--mute)!important;border-radius:50%!important;background:var(--sf)!important;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;vertical-align:middle}
+#tt .chk svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+#tt .chk[aria-pressed=true]{background:#1E9E5A!important;border-color:#1E9E5A!important}#tt .chk[aria-pressed=true] svg{opacity:1}
+#tt .fg{margin:10px 0 4px;font-weight:700;font-size:14px;color:var(--warmink)}
+#tt .fgp{margin:12px 0 4px;border-top:1px dashed var(--line);touch-action:pan-y}
+#tt .fgh{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:4px}#tt .fgh .fg{flex:1;min-width:0;margin:0}
+#tt .fgp.drag{position:relative;z-index:5;background:var(--sf);box-shadow:0 4px 16px rgba(0,0,0,.28);border-radius:10px;padding:0 8px;border-top-color:transparent}
+#tt .fga{margin:2px 0 8px}
+#tt .fl .fr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.25}#tt .fl .fr:last-child{border-bottom:0}
+#tt .fr .chk{width:18px!important;height:18px!important}#tt .fr .chk svg{width:11px;height:11px}
+#tt .ft{flex:1;min-width:0;display:flex;flex-direction:column}#tt .fr b{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#tt .hd{flex:none;width:30px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:var(--mute);cursor:grab;touch-action:none;border-radius:6px}#tt .hd:active{cursor:grabbing}#tt .hd svg{width:20px;height:20px;fill:currentColor}
+#tt .cpx{flex:none;border:1.5px solid var(--grn);background:transparent;color:var(--grn);border-radius:8px;padding:5px 10px;font-weight:600;font-size:14px;line-height:1.2;cursor:pointer;min-height:36px;white-space:nowrap}
+#tt .empty{padding:28px 18px;text-align:center;color:var(--mute)}
+#tt .tt-top .tema{padding:0 10px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+#tt .tt-top .tema svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tt .tt-top .tema.on{background:var(--acs);border-color:var(--ac);color:var(--ac)}
 `;
 function crear() {
   if (root) return;
   const st0 = document.createElement('style'); st0.textContent = CSS; document.head.appendChild(st0);
   root = document.createElement('div'); root.id = 'tt'; root.hidden = true;
-  root.innerHTML = `<div class="tt-top"><button type="button" data-tt="menu" aria-label="Abrir el menú">☰ Menú</button><b id="tt-title"></b><button type="button" data-tt="x" aria-label="Cerrar">Cerrar ✕</button></div>
-  <div class="tt-body"><div class="bar">
+  root.innerHTML = `<div class="tt-top"><button type="button" data-tt="menu" aria-label="Abrir el menú">☰ Menú</button><b id="tt-title"></b><button type="button" class="tema" data-tt="dia" title="Modo día" aria-label="Modo día"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button type="button" class="tema" data-tt="noche" title="Modo noche" aria-label="Modo noche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button><button type="button" data-tt="x" aria-label="Cerrar">Cerrar ✕</button></div>
+  <div class="tt-body"><div id="tt-main"><div class="bar">
    <label class="f"><span>Tabla</span><select id="tt-tabsel"></select></label>
    <label class="f"><span>Elegir fila</span><select id="tt-rowsel"></select></label></div>
   <button type="button" class="cp" id="tt-tvis" aria-expanded="true" aria-controls="tt-tw" style="margin:0 0 14px">Ocultar tabla ▲</button>
-  <div class="tgrid" id="tt-grid"><aside><div class="panel" id="tt-detail"></div><div id="tt-ip"></div></aside><div class="tw" id="tt-tw"></div></div></div>`;
+  <div class="tgrid" id="tt-grid"><aside><div class="panel" id="tt-detail"></div><div id="tt-ip"></div></aside><div class="tw" id="tt-tw"></div></div></div><div class="panel" id="tt-fav" hidden></div></div>`;
   document.body.appendChild(root);
   root.addEventListener('click', async e => {
+    const fv = e.target.closest('[data-fav]');
+    if (fv) {
+      e.preventDefault(); const k = fv.dataset.fav, i = favs.indexOf(k); if (i < 0) favs.push(k); else favs.splice(i, 1); saveFav();
+      root.querySelectorAll('[data-fav]').forEach(x => { if (x.dataset.fav === k) { const on = isFav(k); x.setAttribute('aria-pressed', on); x.setAttribute('aria-checked', on); } });
+      if (!$('#tt-fav').hidden) renderFav(); return;
+    }
+    const cf = e.target.closest('[data-copy],#tt-favall'); if (cf) return void copiarFav(cf);
     const b = e.target.closest('[data-tt]');
-    if (b) { if (b.dataset.tt === 'x') cerrar(); else { const z = document.getElementById('burger'); if (z) z.click(); } return; }
+    if (b) { if (b.dataset.tt === 'x') cerrar(); else if (b.dataset.tt === 'dia' || b.dataset.tt === 'noche') tema(b.dataset.tt); else { const z = document.getElementById('burger'); if (z) z.click(); } return; }
     if (e.target.closest('#tt-tvis')) {
       const btn = $('#tt-tvis'), h = !$('#tt-tw').hidden; $('#tt-tw').hidden = h;
       btn.textContent = h ? 'Mostrar tabla ▼' : 'Ocultar tabla ▲'; btn.setAttribute('aria-expanded', !h);
@@ -159,7 +293,8 @@ function crear() {
     if (c) { await copiar(convVal); c.textContent = 'Copiado ✓'; setTimeout(() => { c.textContent = 'Copiar resultado'; }, 1800); return; }
     if (e.target.closest('#tt-tw')) pickRow(e);
   });
-  root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('#tt-tw tr[data-i]')) { e.preventDefault(); pickRow(e); } });
+  root.addEventListener('pointerdown', e => { if (!$('#tt-fav').hidden) arrastrarGrupo(e); });
+  root.addEventListener('keydown', e => { if (!$('#tt-fav').hidden) teclaGrupo(e); if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('#tt-tw tr[data-i]')) { e.preventDefault(); pickRow(e); } });
   root.addEventListener('change', e => {
     if (e.target.id === 'tt-tabsel') setTab(e.target.value);
     else if (e.target.id === 'tt-rowsel') setRow(+e.target.value, true);
@@ -184,10 +319,11 @@ function pos() {
 }
 function abrir(cat) {
   crear();
-  if (!CATS.includes(cat)) cat = CATS[0];
-  root.hidden = false; document.body.classList.add('tt-open'); setCat(cat); pos();
+  root.hidden = false; document.body.classList.add('tt-open');
+  if (cat === 'Favoritos') mostrarFav(); else { if (!CATS.includes(cat)) cat = CATS[0]; setCat(cat); }
+  marcaTema(); pos();
   const b = root.querySelector('.tt-body'); if (b) b.scrollTop = 0;
 }
 function cerrar() { if (root) root.hidden = true; document.body.classList.remove('tt-open'); document.querySelectorAll('#tubmenu .pill').forEach(b => b.classList.remove('on')); }
-window.TablasTub = { abrir, cerrar, CATS, datos: T };
+window.TablasTub = { abrir, cerrar, CATS: [...CATS, 'Favoritos'], datos: T };
 })();
