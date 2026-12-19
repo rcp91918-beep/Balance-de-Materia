@@ -149,6 +149,24 @@ function tema(v) {
   marcaTema();
 }
 
+
+/* ---------- barra de zoom / pantalla completa (la misma de la simulación, en todas las ventanas de tablas) ---------- */
+let zm = 1;
+function zoomA(z) { zm = Math.max(.4, Math.min(2.5, z)); const b = root.querySelector('.tt-body'); if (b) b.style.zoom = zm; const p = $('#tt-zpct'); if (p) p.textContent = Math.round(zm * 100) + '%'; }
+function ajustar() {
+  const body = root.querySelector('.tt-body'); body.style.zoom = 1;
+  const tb = $('#tt-tw table'), vis = tb && !$('#tt-tw').hidden && !$('#tt-main').hidden;
+  let need = vis ? tb.scrollWidth + 32 : 0; if (vis && matchMedia('(min-width:900px)').matches) need += 380;
+  const W = body.clientWidth; zoomA(need > W ? W / need : 1);
+}
+function centrar() { const b = root.querySelector('.tt-body'); b.scrollTo({ top: 0, left: 0 }); const s = $('#tt-tw tr.sel'); if (s && !$('#tt-tw').hidden && s.scrollIntoView) s.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+function barraZ(k) {
+  if (k === 'mas') zoomA(zm * 1.25); else if (k === 'menos') zoomA(zm * .8); else if (k === 'cien') zoomA(1);
+  else if (k === 'fit') ajustar(); else if (k === 'centrar') centrar();
+  else if (k === 'pant') { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }
+  else if (k === 'ocultar') $('#tt-zbar').classList.toggle('min');
+}
+
 /* ---------- vista ---------- */
 function setCat(c) {
   st.cat = c; $('#tt-title').textContent = c; $('#tt-main').hidden = false; $('#tt-fav').hidden = true;
@@ -248,6 +266,14 @@ body.tt-open #side,body.tt-open #burger{z-index:20!important}
 #tt .err{color:var(--err);font-weight:600;margin-top:10px}
 @media(min-width:720px){#tt .bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(min-width:900px){#tt .tgrid{grid-template-columns:minmax(300px,360px) minmax(0,1fr);align-items:start}#tt .tgrid aside{position:sticky;top:0}#tt .tw{max-height:calc(100vh - 250px)}}
+#tt.sinside .tt-top{padding-left:62px}
+#tt .tt-body{padding-bottom:84px}
+#tt .zbar{position:absolute;right:14px;bottom:14px;z-index:6;display:flex;align-items:center;gap:2px;padding:4px 6px;background:var(--sf);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+#tt .zbar button{min-height:40px;min-width:40px;padding:0 6px;border:0;background:none;color:var(--ink);cursor:pointer;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font:600 20px/1 system-ui,sans-serif}
+#tt .zbar button:hover{background:var(--warms)}
+#tt .zbar u{padding:0 8px;cursor:pointer;font-weight:600;font-size:15px;min-width:54px;text-align:center;color:var(--ink)}
+#tt .zbar svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tt .zbar.min{padding:2px}#tt .zbar.min>*:not([data-zb=ocultar]){display:none}#tt .zbar.min [data-zb=ocultar] svg{transform:rotate(180deg)}
 #tt .kv dt{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
 #tt .chk{flex:none;width:22px!important;height:22px!important;min-height:0!important;padding:0!important;border:2px solid var(--mute)!important;border-radius:50%!important;background:var(--sf)!important;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;vertical-align:middle}
 #tt .chk svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round;opacity:0}
@@ -271,12 +297,12 @@ function crear() {
   if (root) return;
   const st0 = document.createElement('style'); st0.textContent = CSS; document.head.appendChild(st0);
   root = document.createElement('div'); root.id = 'tt'; root.hidden = true;
-  root.innerHTML = `<div class="tt-top"><button type="button" data-tt="menu" aria-label="Abrir el menú">☰ Menú</button><b id="tt-title"></b><button type="button" class="pant" data-tt="pant" title="Pantalla completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button type="button" class="tema" data-tt="dia" title="Modo día" aria-label="Modo día"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button type="button" class="tema" data-tt="noche" title="Modo noche" aria-label="Modo noche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button><button type="button" data-tt="x" aria-label="Cerrar">Cerrar ✕</button></div>
+  root.innerHTML = `<div class="tt-top"><b id="tt-title"></b><button type="button" class="tema" data-tt="dia" title="Modo día" aria-label="Modo día"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 108 0a4 4 0 10-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button><button type="button" class="tema" data-tt="noche" title="Modo noche" aria-label="Modo noche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button><button type="button" data-tt="x" aria-label="Cerrar">Cerrar ✕</button></div>
   <div class="tt-body"><div id="tt-main"><div class="bar">
    <label class="f"><span>Tabla</span><select id="tt-tabsel"></select></label>
    <label class="f"><span>Elegir fila</span><select id="tt-rowsel"></select></label></div>
   <button type="button" class="cp" id="tt-tvis" aria-expanded="true" aria-controls="tt-tw" style="margin:0 0 14px">Ocultar tabla ▲</button>
-  <div class="tgrid" id="tt-grid"><aside><div class="panel" id="tt-detail"></div><div id="tt-ip"></div></aside><div class="tw" id="tt-tw"></div></div></div><div class="panel" id="tt-fav" hidden></div></div>`;
+  <div class="tgrid" id="tt-grid"><aside><div class="panel" id="tt-detail"></div><div id="tt-ip"></div></aside><div class="tw" id="tt-tw"></div></div></div><div class="panel" id="tt-fav" hidden></div></div><div class="zbar" id="tt-zbar"><button type="button" data-zb="menos" title="Alejar" aria-label="Alejar">−</button><u id="tt-zpct" data-zb="cien" title="Volver a 100 %">100%</u><button type="button" data-zb="mas" title="Acercar" aria-label="Acercar">+</button><button type="button" data-zb="pant" title="Pantalla completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button type="button" data-zb="fit" title="Ajustar a la pantalla" aria-label="Ajustar a la pantalla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button><button type="button" data-zb="centrar" title="Centrar" aria-label="Centrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button><button type="button" data-zb="ocultar" title="Ocultar la barra" aria-label="Ocultar la barra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6l6-6"/></svg></button></div>`;
   document.body.appendChild(root);
   root.addEventListener('click', async e => {
     const fv = e.target.closest('[data-fav]');
@@ -285,10 +311,10 @@ function crear() {
       root.querySelectorAll('[data-fav]').forEach(x => { if (x.dataset.fav === k) { const on = isFav(k); x.setAttribute('aria-pressed', on); x.setAttribute('aria-checked', on); } });
       if (!$('#tt-fav').hidden) renderFav(); return;
     }
+    const zb = e.target.closest('[data-zb]'); if (zb) return void barraZ(zb.dataset.zb);
     const cf = e.target.closest('[data-copy],#tt-favall'); if (cf) return void copiarFav(cf);
     const b = e.target.closest('[data-tt]');
-    if (b) { if (b.dataset.tt === 'x') cerrar(); else if (b.dataset.tt === 'pant') { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }
-      else if (b.dataset.tt === 'dia' || b.dataset.tt === 'noche') tema(b.dataset.tt); else { const z = document.getElementById('burger'); if (z) z.click(); } return; }
+    if (b) { if (b.dataset.tt === 'x') cerrar(); else if (b.dataset.tt === 'dia' || b.dataset.tt === 'noche') tema(b.dataset.tt); else { const z = document.getElementById('burger'); if (z) z.click(); } return; }
     if (e.target.closest('#tt-tvis')) {
       const btn = $('#tt-tvis'), h = !$('#tt-tw').hidden; $('#tt-tw').hidden = h;
       btn.textContent = h ? 'Mostrar tabla ▼' : 'Ocultar tabla ▲'; btn.setAttribute('aria-expanded', !h);
@@ -320,7 +346,7 @@ function pos() {
   if (!root || root.hidden) return;
   const s = document.getElementById('side'), r = s ? s.getBoundingClientRect() : null;
   const visible = r && r.width > 0 && r.right > 0 && getComputedStyle(s).display !== 'none' && document.body.classList.contains('sinmenu') === false && innerWidth >= 700;
-  root.style.left = (visible ? r.right : 0) + 'px';
+  root.style.left = (visible ? r.right : 0) + 'px'; root.classList.toggle('sinside', !visible);
 }
 function abrir(cat) {
   crear();
